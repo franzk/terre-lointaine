@@ -29,6 +29,8 @@ services:
     image: ghcr.io/franzk/terre-lointaine/tl-api:${TL_API_VERSION:?TL_API_VERSION manquant}
     container_name: tl-api
     restart: unless-stopped
+    # Même utilisateur que le propriétaire du dossier des médias (fourni par deploy.sh).
+    user: "${TL_UID:?TL_UID manquant, lancer scripts/deploy.sh}:${TL_GID:?TL_GID manquant}"
     depends_on:
       tl-db:
         condition: service_healthy

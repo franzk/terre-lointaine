@@ -26,17 +26,25 @@ jobs:
           SSH_USER: ${{ secrets.SSH_USER }}
           SSH_PRIVATE_KEY: ${{ secrets.SSH_PRIVATE_KEY }}
           SSH_HOST_PATH: ${{ secrets.SSH_HOST_PATH }}
+          SSH_KNOWN_HOSTS: ${{ secrets.SSH_KNOWN_HOSTS }}
           TL_DB_PASSWORD: ${{ secrets.TL_DB_PASSWORD }}
           TL_SITE_PASSWORD: ${{ secrets.TL_SITE_PASSWORD }}
         run: |
           missing=()
-          for name in SSH_HOST SSH_USER SSH_PRIVATE_KEY SSH_HOST_PATH TL_DB_PASSWORD TL_SITE_PASSWORD; do
+          for name in SSH_HOST SSH_USER SSH_PRIVATE_KEY SSH_HOST_PATH SSH_KNOWN_HOSTS TL_DB_PASSWORD TL_SITE_PASSWORD; do
             [[ -z "${!name}" ]] && missing+=("$name")
           done
           if (( ${#missing[@]} )); then
             echo "❌ Secrets manquants dans l'environnement production : ${missing[*]}"
             exit 1
           fi
+          # Les mots de passe sont écrits entre apostrophes dans le .env (lu par bash et par Compose).
+          for name in TL_DB_PASSWORD TL_SITE_PASSWORD; do
+            if [[ "${!name}" == *"'"* || "${!name}" == *$'\n'* ]]; then
+              echo "❌ $name ne doit contenir ni apostrophe ni retour à la ligne"
+              exit 1
+            fi
+          done
           echo "✅ Secrets présents"
 
   build:
@@ -88,20 +96,22 @@ jobs:
           {
             echo "TL_API_VERSION=${{ needs.build.outputs.api_version }}"
             echo "TL_FRONT_VERSION=${{ needs.build.outputs.front_version }}"
-            echo "TL_DB_PASSWORD=${TL_DB_PASSWORD}"
-            echo "TL_SITE_PASSWORD=${TL_SITE_PASSWORD}"
+            # Apostrophes : valeurs littérales pour bash (source) comme pour Compose ($, espaces…).
+            echo "TL_DB_PASSWORD='${TL_DB_PASSWORD}'"
+            echo "TL_SITE_PASSWORD='${TL_SITE_PASSWORD}'"
             echo "TL_SITE_LOCKED=${TL_SITE_LOCKED}"
-            echo "TL_MEDIA_PATH=${SSH_HOST_PATH%/}/media"
-            echo "REGISTRY_TOKEN=${REGISTRY_TOKEN}"
+            echo "TL_MEDIA_PATH='${SSH_HOST_PATH%/}/media'"
+            echo "REGISTRY_TOKEN='${REGISTRY_TOKEN}'"
           } > deploy/.env
       - name: Préparer SSH
         env:
           SSH_PRIVATE_KEY: ${{ secrets.SSH_PRIVATE_KEY }}
-          SSH_HOST: ${{ secrets.SSH_HOST }}
+          SSH_KNOWN_HOSTS: ${{ secrets.SSH_KNOWN_HOSTS }}
         run: |
           mkdir -p ~/.ssh && chmod 700 ~/.ssh
           echo "$SSH_PRIVATE_KEY" > ~/.ssh/id_deploy && chmod 600 ~/.ssh/id_deploy
-          ssh-keyscan -H "$SSH_HOST" >> ~/.ssh/known_hosts
+          # Clé d'hôte épinglée (pas de ssh-keyscan à l'aveugle : le .env contient les mots de passe).
+          echo "$SSH_KNOWN_HOSTS" > ~/.ssh/known_hosts && chmod 600 ~/.ssh/known_hosts
       - name: Copier les fichiers de déploiement
         env:
           SSH_HOST: ${{ secrets.SSH_HOST }}

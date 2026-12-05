@@ -65,8 +65,9 @@ Dans le dépôt → Settings → Environments → créer `production`, puis y aj
 | `SSH_USER` | `tl-deployer` |
 | `SSH_PRIVATE_KEY` | contenu de `~/.ssh/terre_lointaine_deploy` |
 | `SSH_HOST_PATH` | `/home/terre-lointaine-server` |
+| `SSH_KNOWN_HOSTS` | clé d'hôte du VPS : sortie de `ssh-keyscan -t ed25519 <IP du VPS>`, à comparer avec `ssh-keygen -lf /etc/ssh/ssh_host_ed25519_key.pub` lancé sur le serveur |
 | `TL_DB_PASSWORD` | mot de passe PostgreSQL (`openssl rand -base64 32`) |
-| `TL_SITE_PASSWORD` | mot de passe global du site tant qu'il est caché |
+| `TL_SITE_PASSWORD` | mot de passe global du site tant qu'il est caché (sans apostrophe) |
 | `REGISTRY_TOKEN` | facultatif : PAT `read:packages`, inutile si les images GHCR sont publiques |
 
 | Variable | Valeur |
@@ -79,6 +80,9 @@ GitHub → Actions → **Build & Deploy** → Run workflow. Le workflow construi
 copie `deploy/` sur le serveur et lance `scripts/deploy.sh`, qui installe aussi la sauvegarde quotidienne.
 
 Vérifier ensuite : `./scripts/status.sh` dans `/home/terre-lointaine-server`.
+
+L'API tourne sous l'utilisateur `tl-deployer` (pour écrire dans `media/`). Pour lancer `docker compose`
+à la main, passer par `scripts/deploy.sh` ou exporter `TL_UID=$(id -u) TL_GID=$(id -g)` avant.
 
 ## Sauvegardes
 

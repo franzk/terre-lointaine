@@ -11,6 +11,12 @@ if [[ ! -f .env ]]; then
 fi
 set -a; source .env; set +a
 
+# L'API tourne sous l'utilisateur de déploiement : elle écrit dans le dossier des médias,
+# qui lui appartient (montage du disque de l'hôte).
+export TL_UID TL_GID
+TL_UID="$(id -u)"
+TL_GID="$(id -g)"
+
 if ! docker network inspect ka-proxy-network >/dev/null 2>&1; then
   echo "❌ Le réseau ka-proxy-network n'existe pas : ka-proxy doit tourner sur ce serveur." >&2
   exit 1
@@ -47,7 +53,9 @@ fi
 marker="# terre-lointaine-backup"
 line="30 3 * * * $(pwd)/scripts/backup.sh >> $(pwd)/backups/backup.log 2>&1 ${marker}"
 mkdir -p backups
-( crontab -l 2>/dev/null | grep -v "${marker}" ; echo "${line}" ) | crontab -
+# « || true » : sans crontab existante, crontab -l et grep -v échouent, et avec pipefail
+# cela installerait une crontab vide puis ferait échouer le déploiement.
+{ crontab -l 2>/dev/null | grep -vF "${marker}" || true; echo "${line}"; } | crontab -
 echo "✅ Cron de sauvegarde installé (03:30 chaque jour)"
 
 docker image prune -f >/dev/null

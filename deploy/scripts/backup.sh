@@ -3,6 +3,8 @@
 # Les sauvegardes restent sur le VPS (choix du propriétaire). Filet de sécurité :
 # l'export ZIP complet depuis l'administration, à télécharger régulièrement.
 set -euo pipefail
+# Le VPS est partagé : les sauvegardes ne sont lisibles que par l'utilisateur de déploiement.
+umask 077
 
 cd "$(dirname "$0")/.."
 set -a; source .env; set +a
