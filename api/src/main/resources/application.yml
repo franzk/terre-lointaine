@@ -1,0 +1,31 @@
+spring:
+  application:
+    name: terre-lointaine-api
+  datasource:
+    url: ${TL_DB_URL:jdbc:postgresql://localhost:5432/terre_lointaine}
+    username: ${TL_DB_USER:terre_lointaine}
+    password: ${TL_DB_PASSWORD:terre_lointaine}
+  jpa:
+    open-in-view: false
+    hibernate:
+      ddl-auto: validate
+  flyway:
+    enabled: true
+  threads:
+    virtual:
+      enabled: true
+
+server:
+  port: 8080
+  forward-headers-strategy: framework
+  shutdown: graceful
+
+management:
+  endpoints:
+    web:
+      exposure:
+        include: health
+  endpoint:
+    health:
+      probes:
+        enabled: true

@@ -1,0 +1,118 @@
+name: Build & Deploy
+
+# Déploiement manuel, comme pour Sgilt : Actions → Build & Deploy → Run workflow.
+on:
+  workflow_dispatch:
+
+concurrency:
+  group: deploy-production
+  cancel-in-progress: false
+
+permissions:
+  contents: read
+  packages: write
+
+env:
+  REGISTRY: ghcr.io/franzk/terre-lointaine
+
+jobs:
+  validate:
+    runs-on: ubuntu-latest
+    environment: production
+    steps:
+      - name: Vérifier les secrets et variables
+        env:
+          SSH_HOST: ${{ secrets.SSH_HOST }}
+          SSH_USER: ${{ secrets.SSH_USER }}
+          SSH_PRIVATE_KEY: ${{ secrets.SSH_PRIVATE_KEY }}
+          SSH_HOST_PATH: ${{ secrets.SSH_HOST_PATH }}
+          TL_DB_PASSWORD: ${{ secrets.TL_DB_PASSWORD }}
+          TL_SITE_PASSWORD: ${{ secrets.TL_SITE_PASSWORD }}
+        run: |
+          missing=()
+          for name in SSH_HOST SSH_USER SSH_PRIVATE_KEY SSH_HOST_PATH TL_DB_PASSWORD TL_SITE_PASSWORD; do
+            [[ -z "${!name}" ]] && missing+=("$name")
+          done
+          if (( ${#missing[@]} )); then
+            echo "❌ Secrets manquants dans l'environnement production : ${missing[*]}"
+            exit 1
+          fi
+          echo "✅ Secrets présents"
+
+  build:
+    needs: validate
+    runs-on: ubuntu-latest
+    outputs:
+      api_version: ${{ steps.versions.outputs.api }}
+      front_version: ${{ steps.versions.outputs.front }}
+    steps:
+      - uses: actions/checkout@v7
+      - id: versions
+        run: |
+          echo "api=$(cat api/VERSION)" >> "$GITHUB_OUTPUT"
+          echo "front=$(jq -r .version front/package.json)" >> "$GITHUB_OUTPUT"
+      - uses: docker/setup-buildx-action@v4
+      - uses: docker/login-action@v4
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+      - name: Image API
+        uses: docker/build-push-action@v7
+        with:
+          context: api
+          push: true
+          tags: ${{ env.REGISTRY }}/tl-api:${{ steps.versions.outputs.api }}
+      - name: Image front
+        uses: docker/build-push-action@v7
+        with:
+          context: front
+          push: true
+          tags: ${{ env.REGISTRY }}/tl-front:${{ steps.versions.outputs.front }}
+
+  deploy:
+    needs: build
+    runs-on: ubuntu-latest
+    environment: production
+    steps:
+      - uses: actions/checkout@v7
+      - name: Générer le .env
+        env:
+          TL_DB_PASSWORD: ${{ secrets.TL_DB_PASSWORD }}
+          TL_SITE_PASSWORD: ${{ secrets.TL_SITE_PASSWORD }}
+          REGISTRY_TOKEN: ${{ secrets.REGISTRY_TOKEN }}
+          TL_SITE_LOCKED: ${{ vars.TL_SITE_LOCKED || 'true' }}
+          SSH_HOST_PATH: ${{ secrets.SSH_HOST_PATH }}
+        run: |
+          umask 077
+          {
+            echo "TL_API_VERSION=${{ needs.build.outputs.api_version }}"
+            echo "TL_FRONT_VERSION=${{ needs.build.outputs.front_version }}"
+            echo "TL_DB_PASSWORD=${TL_DB_PASSWORD}"
+            echo "TL_SITE_PASSWORD=${TL_SITE_PASSWORD}"
+            echo "TL_SITE_LOCKED=${TL_SITE_LOCKED}"
+            echo "TL_MEDIA_PATH=${SSH_HOST_PATH%/}/media"
+            echo "REGISTRY_TOKEN=${REGISTRY_TOKEN}"
+          } > deploy/.env
+      - name: Préparer SSH
+        env:
+          SSH_PRIVATE_KEY: ${{ secrets.SSH_PRIVATE_KEY }}
+          SSH_HOST: ${{ secrets.SSH_HOST }}
+        run: |
+          mkdir -p ~/.ssh && chmod 700 ~/.ssh
+          echo "$SSH_PRIVATE_KEY" > ~/.ssh/id_deploy && chmod 600 ~/.ssh/id_deploy
+          ssh-keyscan -H "$SSH_HOST" >> ~/.ssh/known_hosts
+      - name: Copier les fichiers de déploiement
+        env:
+          SSH_HOST: ${{ secrets.SSH_HOST }}
+          SSH_USER: ${{ secrets.SSH_USER }}
+          SSH_HOST_PATH: ${{ secrets.SSH_HOST_PATH }}
+        run: |
+          ssh -i ~/.ssh/id_deploy "$SSH_USER@$SSH_HOST" "mkdir -p '$SSH_HOST_PATH'"
+          scp -i ~/.ssh/id_deploy -r deploy/docker-compose.yml deploy/.env deploy/nginx deploy/scripts "$SSH_USER@$SSH_HOST:$SSH_HOST_PATH/"
+      - name: Déployer
+        env:
+          SSH_HOST: ${{ secrets.SSH_HOST }}
+          SSH_USER: ${{ secrets.SSH_USER }}
+          SSH_HOST_PATH: ${{ secrets.SSH_HOST_PATH }}
+        run: ssh -i ~/.ssh/id_deploy "$SSH_USER@$SSH_HOST" "chmod 600 '$SSH_HOST_PATH/.env' && '$SSH_HOST_PATH/scripts/deploy.sh'"

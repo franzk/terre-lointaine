@@ -1,0 +1,8 @@
+{
+  "portal": {
+    "title": "Terre Lointaine",
+    "tagline": "Encyclopédie d'un univers",
+    "apiOk": "API joignable",
+    "apiDown": "API injoignable"
+  }
+}

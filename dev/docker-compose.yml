@@ -1,0 +1,18 @@
+# Environnement de développement local : seulement PostgreSQL.
+# Lancer : docker compose -f dev/docker-compose.yml up -d
+name: terre-lointaine-dev
+
+services:
+  db:
+    image: postgres:17-alpine
+    environment:
+      POSTGRES_DB: terre_lointaine
+      POSTGRES_USER: terre_lointaine
+      POSTGRES_PASSWORD: terre_lointaine
+    ports:
+      - "127.0.0.1:5432:5432"
+    volumes:
+      - tl_dev_db:/var/lib/postgresql/data
+
+volumes:
+  tl_dev_db:
