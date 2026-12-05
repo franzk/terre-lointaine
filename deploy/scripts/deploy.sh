@@ -62,5 +62,8 @@ mkdir -p backups
 { crontab -l 2>/dev/null | grep -vF "${marker}" || true; echo "${line}"; } | crontab -
 echo "✅ Cron de sauvegarde installé (03:30 chaque jour)"
 
-docker image prune -f >/dev/null
+# Images du projet qui ne servent plus (chaque déploiement ajoute un tag sha-<commit>).
+# Filtre sur le label OCI posé au build : les images des autres projets du VPS ne sont pas touchées.
+# Un retour arrière re-télécharge simplement l'image depuis GHCR.
+docker image prune -af --filter "label=org.opencontainers.image.source=https://github.com/franzk/terre-lointaine" >/dev/null
 ./scripts/status.sh
