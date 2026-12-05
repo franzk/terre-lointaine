@@ -14,7 +14,7 @@ chronologies et carte, avec une administration réservée au propriétaire.
 
 ## Développement local
 
-Prérequis : Java 25, Node 22, Docker.
+Prérequis : Java 25, Node 26, Docker.
 
 ```bash
 docker compose -f dev/docker-compose.yml up -d   # PostgreSQL sur 127.0.0.1:5432

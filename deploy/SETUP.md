@@ -74,12 +74,24 @@ Dans le dépôt → Settings → Environments → créer `production`, puis y aj
 | --- | --- |
 | `TL_SITE_LOCKED` | `true` jusqu'au feu vert, puis `false` |
 
+Dans les réglages de l'environnement `production`, sous **Deployment branches and tags**, limiter à `main`.
+Le workflow refuse déjà toute autre branche, mais la règle empêche aussi d'en lire les secrets.
+
+Dans Settings → Code security, activer **Dependency graph**, **Dependabot alerts** et **Dependabot security
+updates** : les dépendances npm, Gradle, Docker et Actions sont alors surveillées (voir `.github/dependabot.yml`).
+
 ## 5. Déployer
 
 GitHub → Actions → **Build & Deploy** → Run workflow. Le workflow construit les images, les pousse sur GHCR,
 copie `deploy/` sur le serveur et lance `scripts/deploy.sh`, qui installe aussi la sauvegarde quotidienne.
 
 Vérifier ensuite : `./scripts/status.sh` dans `/home/terre-lointaine-server`.
+
+Chaque image porte deux tags : sa version (`0.1.0`) et `sha-<commit>`. Le déploiement utilise `sha-<commit>`,
+donc **revenir en arrière** = relancer le workflow sur le commit précédent de `main`.
+
+Au premier build, vérifier la visibilité des paquets `tl-api` et `tl-front` dans GHCR (profil GitHub →
+Packages) : s'ils sont privés, renseigner `REGISTRY_TOKEN`, sinon `docker compose pull` échouera.
 
 L'API tourne sous l'utilisateur `tl-deployer` (pour écrire dans `media/`). Pour lancer `docker compose`
 à la main, passer par `scripts/deploy.sh` ou exporter `TL_UID=$(id -u) TL_GID=$(id -g)` avant.

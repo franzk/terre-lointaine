@@ -17,6 +17,12 @@ repositories {
     mavenCentral()
 }
 
+// Correctifs plus récents que ceux gérés par Spring Boot 4.2.0, même version majeure et mineure.
+// À retirer quand le BOM de Spring Boot les rattrape.
+extra["postgresql.version"] = "42.7.15"
+extra["hibernate.version"] = "7.4.17.Final"
+extra["tomcat.version"] = "11.0.29"
+
 dependencies {
     implementation("org.springframework.boot:spring-boot-starter-webmvc")
     implementation("org.springframework.boot:spring-boot-starter-validation")

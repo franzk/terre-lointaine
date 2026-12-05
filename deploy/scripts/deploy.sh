@@ -17,6 +17,10 @@ export TL_UID TL_GID
 TL_UID="$(id -u)"
 TL_GID="$(id -g)"
 
+# Médias non indexables tant que le site est caché.
+export TL_MEDIA_ROBOTS
+if [[ "${TL_SITE_LOCKED:-true}" == "false" ]]; then TL_MEDIA_ROBOTS="all"; else TL_MEDIA_ROBOTS="noindex, nofollow"; fi
+
 if ! docker network inspect ka-proxy-network >/dev/null 2>&1; then
   echo "❌ Le réseau ka-proxy-network n'existe pas : ka-proxy doit tourner sur ce serveur." >&2
   exit 1

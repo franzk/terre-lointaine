@@ -4,7 +4,7 @@ export default defineNuxtConfig({
   ssr: true,
   devtools: { enabled: true },
 
-  modules: ['@nuxt/eslint', '@nuxtjs/i18n'],
+  modules: ['@nuxt/eslint', '@nuxtjs/i18n', 'nuxt-security'],
 
   css: ['~/assets/scss/main.scss'],
 
@@ -37,16 +37,51 @@ export default defineNuxtConfig({
     '/admin/**': { headers: { 'X-Robots-Tag': 'noindex, nofollow' } },
   },
 
-  nitro: {
-    routeRules: {
-      '/**': {
-        headers: {
-          'X-Content-Type-Options': 'nosniff',
-          'Referrer-Policy': 'strict-origin-when-cross-origin',
-          'X-Frame-Options': 'DENY',
-        },
+  // En-têtes de sécurité (nuxt-security) : CSP stricte à nonce, HSTS, isolation d'origine.
+  security: {
+    nonce: true,
+    headers: {
+      contentSecurityPolicy: {
+        'default-src': ["'self'"],
+        'base-uri': ["'none'"],
+        'object-src': ["'none'"],
+        'frame-ancestors': ["'none'"],
+        'form-action': ["'self'"],
+        'script-src': ["'self'", "'strict-dynamic'", "'nonce-{{nonce}}'"],
+        'script-src-attr': ["'none'"],
+        'style-src': ["'self'", "'nonce-{{nonce}}'"],
+        'img-src': ["'self'", 'data:', 'blob:', 'https://media.tlne.fr'],
+        'font-src': ["'self'"],
+        'connect-src': ["'self'"],
+        'upgrade-insecure-requests': true,
+      },
+      strictTransportSecurity: { maxAge: 31536000, includeSubdomains: true },
+      crossOriginEmbedderPolicy: false,
+      crossOriginOpenerPolicy: 'same-origin',
+      crossOriginResourcePolicy: 'same-origin',
+      referrerPolicy: 'strict-origin-when-cross-origin',
+      xFrameOptions: 'DENY',
+      xContentTypeOptions: 'nosniff',
+      permissionsPolicy: {
+        camera: [],
+        microphone: [],
+        geolocation: [],
+        'display-capture': [],
+        fullscreen: ['self'],
       },
     },
+    // Envois d'images (carte, illustrations) : 50 Mo, aligné sur ka-proxy.
+    requestSizeLimiter: {
+      maxRequestSizeInBytes: 2_000_000,
+      maxUploadFileRequestInBytes: 50_000_000,
+    },
+    // Derrière ka-proxy, toutes les requêtes semblent venir de la même IP : la limitation
+    // de débit sera faite par l'API (connexion, upload) à partir de X-Forwarded-For.
+    rateLimiter: false,
+    // Le contenu riche des fiches contient légitimement du balisage : la validation
+    // et l'assainissement sont faits côté API, pas par un filtre XSS générique.
+    xssValidator: false,
+    hidePoweredBy: true,
   },
 
   $development: {
