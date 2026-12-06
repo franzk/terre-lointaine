@@ -68,6 +68,7 @@ Dans le dépôt → Settings → Environments → créer `production`, puis y aj
 | `SSH_KNOWN_HOSTS` | clé d'hôte du VPS : sortie de `ssh-keyscan -t ed25519 <IP du VPS>`, à comparer avec `ssh-keygen -lf /etc/ssh/ssh_host_ed25519_key.pub` lancé sur le serveur |
 | `TL_DB_PASSWORD` | mot de passe PostgreSQL (`openssl rand -base64 32`) |
 | `TL_SITE_PASSWORD` | mot de passe global du site tant qu'il est caché (sans apostrophe) |
+| `TL_SETUP_TOKEN` | facultatif : jeton de la page `/admin/installation` (`openssl rand -base64 32`, 24 caractères minimum). Ne sert qu'à créer le premier compte ; on peut le supprimer ensuite |
 | `REGISTRY_TOKEN` | facultatif : PAT `read:packages`, inutile si les images GHCR sont publiques |
 
 | Variable | Valeur |
@@ -107,3 +108,24 @@ Restaurer la base :
 ```bash
 docker exec -i tl-db pg_restore -U terre_lointaine -d terre_lointaine --clean < backups/<date>/terre_lointaine.dump
 ```
+
+## 5. Compte propriétaire
+
+1. Ajouter le secret `TL_SETUP_TOKEN` (`openssl rand -base64 32`) et redéployer
+   (Actions → Build & Deploy → Run workflow).
+2. Ouvrir `https://tlne.fr/admin` : la page d'installation demande le jeton, un identifiant et un
+   mot de passe (12 à 64 caractères). Le compte est créé et la session ouverte.
+3. La page d'installation se ferme dès que le compte existe, même si le jeton reste configuré.
+   Le secret peut ensuite être supprimé.
+
+La session reste valide 30 jours sans usage (sessions en base : un déploiement ne déconnecte pas).
+
+Protection contre la force brute : 10 essais par adresse IP et 100 pour tout le site sur 15 minutes.
+Un appareil sur lequel le propriétaire s'est déjà connecté (cookie `TL_DEVICE`) n'est pas soumis au
+plafond global. L'adresse IP vient de l'en-tête `X-Real-IP`, que ka-proxy écrase avec l'adresse réelle :
+ne pas retirer ce `proxy_set_header` de ka-proxy.
+
+Les sessions sont sérialisées en Java dans la table `spring_session`. Après une montée de version
+majeure de Spring Security ou un changement de `OwnerPrincipal`, les vider au déploiement
+(`docker exec tl-db psql -U terre_lointaine -c 'DELETE FROM spring_session'`) : le propriétaire
+devra simplement se reconnecter.

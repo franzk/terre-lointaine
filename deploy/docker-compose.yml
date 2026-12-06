@@ -53,6 +53,8 @@ services:
       TL_DB_USER: terre_lointaine
       TL_DB_PASSWORD: ${TL_DB_PASSWORD}
       TL_MEDIA_ROOT: /data/media
+      # Jeton de la page /admin/installation (vide = fermée). Sans effet une fois le compte créé.
+      TL_SETUP_TOKEN: ${TL_SETUP_TOKEN:-}
     volumes:
       - ${TL_MEDIA_PATH:?TL_MEDIA_PATH manquant}:/data/media
     networks: [tl-internal]

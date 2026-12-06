@@ -4,10 +4,13 @@
  * - les en-têtes Forwarded/X-Forwarded-Host/Port/Prefix viennent du navigateur et ne sont pas fiables.
  *   Spring les lit (forward-headers-strategy) pour construire ses URL : un visiteur pourrait
  *   lui faire croire qu'il est servi sous un autre domaine.
+ * - X-Forwarded-For : ka-proxy ne le pose pas, il viendrait donc tel quel du navigateur et Spring
+ *   en ferait l'adresse du visiteur. L'adresse fiable est X-Real-IP, écrasée par ka-proxy.
  */
 const DROPPED_HEADERS = new Set([
   'authorization',
   'forwarded',
+  'x-forwarded-for',
   'x-forwarded-host',
   'x-forwarded-port',
   'x-forwarded-prefix',

@@ -41,6 +41,7 @@ jobs:
           SSH_KNOWN_HOSTS: ${{ secrets.SSH_KNOWN_HOSTS }}
           TL_DB_PASSWORD: ${{ secrets.TL_DB_PASSWORD }}
           TL_SITE_PASSWORD: ${{ secrets.TL_SITE_PASSWORD }}
+          TL_SETUP_TOKEN: ${{ secrets.TL_SETUP_TOKEN }}
         run: |
           missing=()
           for name in SSH_HOST SSH_USER SSH_PRIVATE_KEY SSH_HOST_PATH SSH_KNOWN_HOSTS TL_DB_PASSWORD TL_SITE_PASSWORD; do
@@ -51,7 +52,8 @@ jobs:
             exit 1
           fi
           # Les mots de passe sont écrits entre apostrophes dans le .env (lu par bash et par Compose).
-          for name in TL_DB_PASSWORD TL_SITE_PASSWORD; do
+          # TL_SETUP_TOKEN est facultatif : il n'ouvre la page d'installation que tant qu'aucun compte n'existe.
+          for name in TL_DB_PASSWORD TL_SITE_PASSWORD TL_SETUP_TOKEN; do
             if [[ "${!name}" == *"'"* || "${!name}" == *$'\n'* ]]; then
               echo "❌ $name ne doit contenir ni apostrophe ni retour à la ligne"
               exit 1
@@ -121,6 +123,7 @@ jobs:
         env:
           TL_DB_PASSWORD: ${{ secrets.TL_DB_PASSWORD }}
           TL_SITE_PASSWORD: ${{ secrets.TL_SITE_PASSWORD }}
+          TL_SETUP_TOKEN: ${{ secrets.TL_SETUP_TOKEN }}
           REGISTRY_TOKEN: ${{ secrets.REGISTRY_TOKEN }}
           TL_SITE_LOCKED: ${{ vars.TL_SITE_LOCKED || 'true' }}
           SSH_HOST_PATH: ${{ secrets.SSH_HOST_PATH }}
@@ -132,6 +135,7 @@ jobs:
             # Apostrophes : valeurs littérales pour bash (source) comme pour Compose ($, espaces…).
             echo "TL_DB_PASSWORD='${TL_DB_PASSWORD}'"
             echo "TL_SITE_PASSWORD='${TL_SITE_PASSWORD}'"
+            echo "TL_SETUP_TOKEN='${TL_SETUP_TOKEN}'"
             echo "TL_SITE_LOCKED=${TL_SITE_LOCKED}"
             echo "TL_MEDIA_PATH='${SSH_HOST_PATH%/}/media'"
             echo "REGISTRY_TOKEN='${REGISTRY_TOKEN}'"
