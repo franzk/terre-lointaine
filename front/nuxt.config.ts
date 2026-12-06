@@ -16,6 +16,10 @@ export default defineNuxtConfig({
     // NUXT_SITE_LOCKED=false ouvre le site au public.
     siteLocked: true,
     sitePassword: '',
+    public: {
+      // Univers affiché par le site public (V1 : un seul). NUXT_PUBLIC_UNIVERSE_ID pour le changer.
+      universeId: 'terre-lointaine',
+    },
   },
 
   i18n: {
@@ -35,6 +39,13 @@ export default defineNuxtConfig({
   routeRules: {
     // L'administration et les aperçus ne doivent jamais être indexés.
     '/admin/**': { headers: { 'X-Robots-Tag': 'noindex, nofollow' } },
+    // Lots d'import JSON : 5 Mo côté API, un peu de marge ici.
+    '/api/admin/universes/*/import/**': {
+      security: { requestSizeLimiter: { maxRequestSizeInBytes: 6_000_000 } },
+    },
+    '/api/admin/universes/*/import': {
+      security: { requestSizeLimiter: { maxRequestSizeInBytes: 6_000_000 } },
+    },
   },
 
   // En-têtes de sécurité (nuxt-security) : CSP stricte à nonce, HSTS, isolation d'origine.
