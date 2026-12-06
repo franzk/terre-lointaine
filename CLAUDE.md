@@ -3,19 +3,10 @@
 Le propriétaire (Franz) ne relit pas le code lui-même : Claude ouvre une PR par sujet, la relit,
 la fusionne quand la CI est verte, puis le déploiement part automatiquement de `main`.
 
-## Revues obligatoires avant chaque commit poussé et chaque fusion
+## Revues obligatoires
 
-Faire trois revues distinctes, chacune par un relecteur indépendant (sous-agent neuf, sans le
-contexte de l'auteur) :
-
-1. **Bugs** : logique, cas limites, erreurs, concurrence, tests manquants.
-2. **Sécurité** : authentification, autorisation, CSRF, XSS, injections, secrets, en-têtes,
-   isolation par univers, fuite de brouillons dans les routes publiques.
-3. **Architecture** : découpage, cohérence avec l'existant, dette, simplicité, conventions du dépôt.
-
-Pour chaque thème, faire plusieurs allers-retours entre l'auteur et un relecteur : corriger ce qui
-est trouvé, puis redonner le code corrigé à un nouveau relecteur, jusqu'à ce qu'il ne trouve plus
-rien d'important. Résumer dans la PR ce que chaque revue a trouvé et corrigé.
+Avant chaque commit poussé et chaque fusion, appliquer la skill `revue`
+(`.claude/skills/revue/SKILL.md`) : trois revues bugs, sécurité, architecture, limitées au diff.
 
 ## Conventions de l'administration
 

@@ -3,13 +3,22 @@
     "title": "Terre Lointaine",
     "tagline": "Encyclopédie d'un univers",
     "apiOk": "API joignable",
-    "apiDown": "API injoignable"
+    "apiDown": "API injoignable",
+    "empty": "Aucune fiche publiée",
+    "count": "aucune fiche | {n} fiche | {n} fiches"
   },
   "admin": {
     "home": {
       "title": "Administration",
       "welcome": "Connecté en tant que {username}.",
-      "logout": "Se déconnecter"
+      "logout": "Se déconnecter",
+      "import": "Importer un lot JSON",
+      "importHint": "Vérifier puis enregistrer un lot produit avec ChatGPT.",
+      "entries": "Fiches",
+      "entriesHint": "Voir, publier ou dépublier les fiches.",
+      "export": "Exporter l'état de travail",
+      "exportHint": "Fichier JSON au format d'import, pour redonner les identifiants existants à ChatGPT.",
+      "noUniverse": "Aucun univers n'est rattaché à ce compte."
     },
     "login": {
       "title": "Connexion",
@@ -35,6 +44,81 @@
       "throttled": "Trop d'essais. Réessaie dans 15 minutes.",
       "busy": "Serveur occupé. Réessaie dans quelques secondes.",
       "network": "Le serveur ne répond pas. Réessaie dans un instant."
+    },
+    "back": "Administration",
+    "states": {
+      "DRAFT": "Brouillon",
+      "PUBLISHED": "Publiée",
+      "MODIFIED": "Modifiée"
+    },
+    "import": {
+      "title": "Importer un lot",
+      "intro": "Choisis le fichier JSON ou colle son contenu. Rien n'est enregistré avant ta confirmation, et l'import ne publie rien.",
+      "file": "Fichier JSON",
+      "paste": "Ou coller le JSON",
+      "check": "Vérifier",
+      "apply": "Importer",
+      "again": "Importer un autre lot",
+      "valid": "Lot valide : rien n'est encore enregistré.",
+      "invalid": "Lot refusé : aucune modification. Corrige les erreurs puis vérifie à nouveau.",
+      "applied": "Import terminé. Les fiches sont en brouillon : publie-les depuis la liste des fiches.",
+      "nothingToDo": "Rien à importer : tout est déjà identique.",
+      "summary": "Résumé",
+      "errors": "Erreurs ({n})",
+      "errorsTruncated": "Seules les {shown} premières erreurs sur {n} sont affichées.",
+      "warnings": "Avertissements ({n})",
+      "changes": "Détail des créations et mises à jour ({n})",
+      "existing": "fiche déjà enregistrée",
+      "collections": {
+        "types": "Types libres",
+        "entries": "Fiches",
+        "trees": "Arbres",
+        "tracks": "Pistes",
+        "parentages": "Filiations",
+        "unions": "Unions"
+      },
+      "counts": "{created} créé(s), {updated} mis à jour, {unchanged} identique(s)",
+      "relationCounts": "{added} ajoutée(s), {existing} déjà présente(s)",
+      "kinds": {
+        "CREATED": "création",
+        "UPDATED": "mise à jour"
+      },
+      "goToEntries": "Voir les fiches",
+      "errorsHttp": {
+        "409": "Les données ont changé depuis la vérification : vérifie le lot à nouveau.",
+        "413": "Fichier trop gros (5 Mo maximum) : découpe le lot.",
+        "415": "Le contenu doit être du JSON.",
+        "fileRead": "Impossible de lire ce fichier."
+      }
+    },
+    "entries": {
+      "title": "Fiches",
+      "empty": "Aucune fiche pour l'instant : commence par importer un lot.",
+      "filterType": "Type",
+      "filterState": "État",
+      "all": "Tous",
+      "publish": "Publier",
+      "unpublish": "Dépublier",
+      "publishAll": "Tout publier ({n})",
+      "confirmPublishAll": "Confirmer : publier {n} fiche(s)",
+      "cancel": "Annuler",
+      "publishedCount": "{n} fiche(s) publiée(s).",
+      "preview": "Aperçu privé",
+      "publicPage": "Voir sur le site",
+      "shown": "{n} fiche(s)"
     }
+  },
+  "public": {
+    "home": "Accueil",
+    "backTo": "Retour : {label}",
+    "emptyList": "Aucune fiche publiée dans cette rubrique pour l'instant.",
+    "citedIn": "Citée dans",
+    "facts": {
+      "birth": "Naissance",
+      "death": "Décès",
+      "start": "Début",
+      "end": "Fin"
+    },
+    "notFound": "Cette page n'existe pas ou n'est pas publiée."
   }
 }

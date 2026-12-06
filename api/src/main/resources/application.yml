@@ -36,6 +36,10 @@ tl:
   # Jeton de la page d'installation (secret GitHub TL_SETUP_TOKEN). Vide = installation fermée.
   # Ne sert que tant qu'aucun compte n'existe.
   setup-token: ${TL_SETUP_TOKEN:}
+  # Univers créé avec le premier compte (V1 : un seul univers). Le front public le lit aussi.
+  initial-universe:
+    id: terre-lointaine
+    title: Terre Lointaine
 
 management:
   endpoints:

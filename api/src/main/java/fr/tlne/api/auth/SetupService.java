@@ -15,7 +15,7 @@ import org.springframework.transaction.annotation.Transactional;
  *
  * <p>Ouverte seulement si un jeton d'installation est configuré (TL_SETUP_TOKEN, 24 caractères minimum)
  * ET qu'aucun compte n'existe. Une fois le compte créé, elle est définitivement fermée,
- * même si le jeton reste configuré.
+ * même si le jeton reste configuré. L'univers initial (tl.initial-universe) est créé en même temps.
  */
 @Service
 public class SetupService {
@@ -28,13 +28,17 @@ public class SetupService {
     private final HashingGate hashingGate;
     private final JdbcTemplate jdbc;
     private final byte[] setupToken;
+    private final String initialUniverseId;
+    private final String initialUniverseTitle;
 
     public SetupService(
             OwnerRepository owners,
             PasswordEncoder passwordEncoder,
             HashingGate hashingGate,
             JdbcTemplate jdbc,
-            @Value("${tl.setup-token:}") String setupToken) {
+            @Value("${tl.setup-token:}") String setupToken,
+            @Value("${tl.initial-universe.id}") String initialUniverseId,
+            @Value("${tl.initial-universe.title}") String initialUniverseTitle) {
         this.owners = owners;
         this.passwordEncoder = passwordEncoder;
         this.hashingGate = hashingGate;
@@ -45,6 +49,8 @@ public class SetupService {
             token = "";
         }
         this.setupToken = token.getBytes(StandardCharsets.UTF_8);
+        this.initialUniverseId = initialUniverseId;
+        this.initialUniverseTitle = initialUniverseTitle;
     }
 
     public enum Outcome { CREATED, BAD_TOKEN, CLOSED }
@@ -71,7 +77,10 @@ public class SetupService {
         if (owners.count() > 0) return Outcome.CLOSED;
 
         String hash = hashingGate.run(() -> passwordEncoder.encode(password));
-        owners.save(new Owner(username, hash));
+        Owner owner = owners.saveAndFlush(new Owner(username, hash));
+        // L'univers initial est créé avec le compte (les types natifs sont ajoutés par un déclencheur SQL).
+        jdbc.update("INSERT INTO universe (id, owner_id, title) VALUES (?, ?, ?)",
+            initialUniverseId, owner.getId(), initialUniverseTitle);
         log.info("Compte propriétaire créé : {}", username);
         return Outcome.CREATED;
     }
