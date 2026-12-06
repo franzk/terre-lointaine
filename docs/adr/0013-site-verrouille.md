@@ -10,7 +10,7 @@ L'univers ne doit pas être visible avant le lancement.
 
 ## Décision
 
-Le front exige un mot de passe global (`TL_SITE_PASSWORD`, n'importe quel identifiant) tant que `NUXT_SITE_LOCKED` vaut `true`. Désactivé en développement.
+Le front exige un mot de passe global (`TL_SITE_PASSWORD`, n'importe quel identifiant) tant que `TL_SITE_LOCKED` vaut `true` (transmis au front en `NUXT_SITE_PASSWORD` et `NUXT_SITE_LOCKED`). Désactivé en développement.
 
 ## Conséquences
 

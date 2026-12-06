@@ -2,7 +2,7 @@
 
 - Statut : accepté
 - Date : 2026-12-06
-- Tranché par : Franz
+- Tranché par : Franz (mise à jour de `docs/` par la skill `pr` : Franz, 2026-12-06)
 
 ## Contexte
 
