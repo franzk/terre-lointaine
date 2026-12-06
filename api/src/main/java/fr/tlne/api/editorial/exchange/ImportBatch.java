@@ -9,6 +9,7 @@ import fr.tlne.api.editorial.EditorialState.UnionRecord;
 import java.util.ArrayList;
 import java.util.List;
 import tools.jackson.databind.JsonNode;
+import tools.jackson.databind.node.ObjectNode;
 
 /**
  * Lot d'import lu APRÈS validation par le schéma (la structure est donc garantie).
@@ -23,7 +24,8 @@ record ImportBatch(
         List<Item<UnionRecord>> unions,
         List<Item<TreeRecord>> trees,
         List<Item<TrackRecord>> tracks,
-        int mapCount) {
+        int mapCount,
+        List<Item<String>> ignoredMarkers) {
 
     record Item<T>(String path, T value) {}
 
@@ -33,9 +35,19 @@ record ImportBatch(
 
         List<Item<EntryRecord>> entries = new ArrayList<>();
         List<Item<String>> covers = new ArrayList<>();
+        List<Item<String>> ignoredMarkers = new ArrayList<>();
         each(root, "entries", (path, n) -> {
+            JsonNode data = n.get("data");
+            JsonNode marker = data.get("marker");
+            if ("place".equals(text(n, "typeId")) && marker != null && !marker.isNull()) {
+                // Pas encore de cartes : le marqueur est ignoré (lieu enregistré sans position).
+                ObjectNode copy = (ObjectNode) data.deepCopy();
+                copy.putNull("marker");
+                data = copy;
+                ignoredMarkers.add(new Item<>(path + ".data.marker", text(n, "id")));
+            }
             entries.add(new Item<>(path, new EntryRecord(text(n, "id"), text(n, "typeId"), text(n, "title"),
-                text(n, "bodyMarkdown"), n.get("data"))));
+                text(n, "bodyMarkdown"), data)));
             covers.add(new Item<>(path + ".coverMediaId", text(n, "coverMediaId")));
         });
 
@@ -62,7 +74,7 @@ record ImportBatch(
 
         JsonNode maps = root.get("maps");
         return new ImportBatch(text(root, "universeId"), types, entries, covers, parentages, unions, trees, tracks,
-            maps == null ? 0 : maps.size());
+            maps == null ? 0 : maps.size(), ignoredMarkers);
     }
 
     boolean isEmpty() {

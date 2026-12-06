@@ -74,7 +74,8 @@ final class ImportPlanner {
         }
         if (batch.isEmpty()) error("$", null, "Le lot ne contient aucun objet à importer.");
         if (batch.mapCount() > 0) {
-            error("$.maps", null, "Les cartes ne sont pas encore prises en charge : elles arriveront avec les images.");
+            warning("$.maps", null, "Cartes ignorées (" + batch.mapCount()
+                + ") : elles seront prises en charge avec les images.");
         }
 
         checkDuplicates("types", batch.types(), TypeRecord::id);
@@ -128,6 +129,8 @@ final class ImportPlanner {
 
     private void checkBatchEntries() {
         int mentionsUnpublished = 0;
+        List<String> withCover = new ArrayList<>();
+        List<String> withImages = new ArrayList<>();
         for (int i = 0; i < batch.entries().size(); i++) {
             Item<EntryRecord> item = batch.entries().get(i);
             EntryRecord entry = item.value();
@@ -141,11 +144,7 @@ final class ImportPlanner {
                 error(path + ".typeId", entry.id(), "Type inconnu : « " + entry.typeId() + " ».");
             }
             if (entry.title().isBlank()) error(path + ".title", entry.id(), "Le titre est vide.");
-            String cover = batch.entryCovers().get(i).value();
-            if (cover != null) {
-                error(batch.entryCovers().get(i).path(), entry.id(),
-                    "Les illustrations ne sont pas encore prises en charge : mettre coverMediaId à null.");
-            }
+            if (batch.entryCovers().get(i).value() != null) withCover.add(entry.id());
 
             EditorialMarkdown.Analysis body;
             try {
@@ -162,9 +161,7 @@ final class ImportPlanner {
             if (body.mentionTargets().stream().anyMatch(t -> projected.entries.containsKey(t) && !published.contains(t))) {
                 mentionsUnpublished++;
             }
-            if (!body.imageDestinations().isEmpty()) {
-                error(path + ".bodyMarkdown", entry.id(), "Les images ne sont pas encore prises en charge.");
-            }
+            if (!body.imageDestinations().isEmpty()) withImages.add(entry.id());
             for (String link : body.linkDestinations()) {
                 if (!EditorialMarkdown.isSafeLink(link)) {
                     error(path + ".bodyMarkdown", entry.id(), "Lien non autorisé : « " + link + " ».");
@@ -184,6 +181,19 @@ final class ImportPlanner {
                 warning(path, entry.id(), "Remplace des modifications de « " + entry.title()
                     + " » qui n'avaient pas encore été publiées.");
             }
+        }
+        // Pas encore de médias : les références sont acceptées mais sans effet (aucune image affichée).
+        if (!withCover.isEmpty()) {
+            warning(null, null, "Illustrations ignorées pour " + withCover.size() + " fiche(s), en attendant les "
+                + "images : " + shortList(withCover) + ".");
+        }
+        if (!withImages.isEmpty()) {
+            warning(null, null, "Images du texte affichées par leur description, en attendant les images : "
+                + shortList(withImages) + ".");
+        }
+        if (!batch.ignoredMarkers().isEmpty()) {
+            warning(null, null, "Marqueurs de carte ignorés (lieux enregistrés sans position) : "
+                + shortList(batch.ignoredMarkers().stream().map(Item::value).toList()) + ".");
         }
         if (mentionsUnpublished > 0) {
             warning(null, null, mentionsUnpublished + " fiche(s) du lot mentionnent des fiches non publiées : "
@@ -299,11 +309,6 @@ final class ImportPlanner {
                 } else if (!projected.isOfType(parentId, "place")) {
                     error(at(path, ".data.parentId"), place.id(), "Lieu parent inconnu : « " + parentId + " ».");
                 }
-            }
-            JsonNode marker = place.data().get("marker");
-            if (marker != null && !marker.isNull()) {
-                error(at(path, ".data.marker"), place.id(),
-                    "Les marqueurs de carte ne sont pas encore pris en charge : mettre marker à null.");
             }
         }
         reportCycles(parents, "place", "Cycle de lieux parents");

@@ -221,12 +221,28 @@ class EditorialFlowTests {
     }
 
     @Test
-    void imageReferencesAreRefusedUntilMediaExist() throws Exception {
+    void mediaReferencesAreIgnoredWithWarningsUntilMediaExist() throws Exception {
         ObjectNode batch = example();
         entry(batch, "personne-a").put("coverMediaId", "portrait");
         entry(batch, "personne-b").put("bodyMarkdown", "![Portrait](media:portrait) <b>gras</b> [x](javascript:alert(1))");
         JsonNode report = preview(franz, batch.toString());
-        assertThat(report.get("errorCount").asInt()).isEqualTo(4);
+        // Le HTML brut et le lien dangereux restent des erreurs ; les médias ne sont que signalés.
+        assertThat(report.get("errorCount").asInt()).isEqualTo(2);
+        assertThat(report.get("warnings").toString()).contains("Illustrations ignorées").contains("Images du texte");
+    }
+
+    @Test
+    void markersAndMapsAreIgnoredAndReimportStaysIdentical() throws Exception {
+        ObjectNode batch = example();
+        ObjectNode marker = ((ObjectNode) entry(batch, "lieu-a").get("data")).putObject("marker");
+        marker.put("mapId", "carte").put("x", 0.5).put("y", 0.5);
+        batch.putArray("maps").addObject().put("id", "carte").put("title", "Carte").put("mediaId", "image-carte");
+        JsonNode report = importBatch(batch.toString());
+        assertThat(report.get("warnings").toString()).contains("Marqueurs de carte ignorés").contains("Cartes ignorées");
+        assertThat(jdbc.queryForObject("SELECT data->>'marker' FROM entry WHERE id = 'lieu-a'", String.class)).isNull();
+
+        JsonNode again = preview(franz, batch.toString());
+        assertThat(again.at("/entries/unchanged").asInt()).isEqualTo(11);
     }
 
     // --- Publication et site public ---
