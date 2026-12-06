@@ -3,7 +3,7 @@
 buildscript {
     dependencies {
         constraints {
-            classpath("org.apache.commons:commons-lang3:3.18.0") {
+            classpath("org.apache.commons:commons-lang3:3.22.0") {
                 because("CVE corrigée en 3.18.0 (alerte Dependabot)")
             }
         }
