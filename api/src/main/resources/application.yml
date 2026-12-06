@@ -11,6 +11,12 @@ spring:
       ddl-auto: validate
   flyway:
     enabled: true
+  session:
+    # Tables créées par Flyway (V2), pas par Spring Session.
+    jdbc:
+      initialize-schema: never
+    # Le propriétaire reste connecté tant qu'il revient au moins une fois tous les 30 jours.
+    timeout: 30d
   threads:
     virtual:
       enabled: true
@@ -19,6 +25,17 @@ server:
   port: 8080
   forward-headers-strategy: framework
   shutdown: graceful
+  servlet:
+    session:
+      cookie:
+        # Lu aussi par SessionConfig (TL_SESSION), le dépôt CSRF et KnownDevices.
+        # L'API est derrière Nuxt et ka-proxy : elle ne voit pas le HTTPS, on force Secure.
+        secure: ${TL_COOKIE_SECURE:true}
+
+tl:
+  # Jeton de la page d'installation (secret GitHub TL_SETUP_TOKEN). Vide = installation fermée.
+  # Ne sert que tant qu'aucun compte n'existe.
+  setup-token: ${TL_SETUP_TOKEN:}
 
 management:
   endpoints:

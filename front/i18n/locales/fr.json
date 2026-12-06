@@ -4,5 +4,37 @@
     "tagline": "Encyclopédie d'un univers",
     "apiOk": "API joignable",
     "apiDown": "API injoignable"
+  },
+  "admin": {
+    "home": {
+      "title": "Administration",
+      "welcome": "Connecté en tant que {username}.",
+      "logout": "Se déconnecter"
+    },
+    "login": {
+      "title": "Connexion",
+      "submit": "Se connecter"
+    },
+    "setup": {
+      "title": "Installation",
+      "intro": "Aucun compte n'existe encore. Crée le compte propriétaire avec le jeton d'installation (secret TL_SETUP_TOKEN).",
+      "token": "Jeton d'installation",
+      "submit": "Créer le compte"
+    },
+    "fields": {
+      "username": "Identifiant",
+      "usernameHint": "3 à 40 caractères : lettres, chiffres, point, tiret.",
+      "password": "Mot de passe",
+      "passwordHint": "12 caractères minimum (72 octets maximum : environ 36 lettres accentuées)."
+    },
+    "errors": {
+      "credentials": "Identifiant ou mot de passe incorrect.",
+      "token": "Jeton d'installation incorrect.",
+      "alreadySetUp": "L'installation est fermée : un compte existe déjà, ou aucun jeton n'est configuré.",
+      "invalid": "Vérifie les champs : identifiant ou mot de passe non conforme.",
+      "throttled": "Trop d'essais. Réessaie dans 15 minutes.",
+      "busy": "Serveur occupé. Réessaie dans quelques secondes.",
+      "network": "Le serveur ne répond pas. Réessaie dans un instant."
+    }
   }
 }

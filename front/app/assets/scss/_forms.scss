@@ -1,0 +1,64 @@
+// Formulaires de l'administration : une colonne, cibles tactiles confortables.
+.form {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-4);
+
+  &__field {
+    display: flex;
+    flex-direction: column;
+    gap: var(--space-1);
+  }
+
+  &__label {
+    font-size: var(--font-size-sm);
+    color: var(--color-ink-muted);
+  }
+
+  &__hint {
+    margin: 0;
+    font-size: var(--font-size-sm);
+    color: var(--color-ink-muted);
+  }
+
+  &__input {
+    min-height: 2.75rem;
+    padding: var(--space-2) var(--space-3);
+    font: inherit;
+    font-size: var(--font-size-base);
+    color: var(--color-ink);
+    background: var(--color-surface);
+    border: var(--line-thin) solid var(--color-line);
+    border-radius: 2px;
+  }
+
+  &__error {
+    margin: 0;
+    padding: var(--space-2) var(--space-3);
+    color: var(--color-danger);
+    border-left: 3px solid var(--color-danger);
+    background: var(--color-surface);
+  }
+}
+
+.button {
+  min-height: 2.75rem;
+  padding: var(--space-2) var(--space-4);
+  font: inherit;
+  color: var(--color-surface);
+  background: var(--color-ink);
+  border: none;
+  border-radius: 2px;
+  cursor: pointer;
+
+  &:disabled {
+    opacity: 0.6;
+    cursor: wait;
+  }
+
+  &--secondary {
+    color: var(--color-ink);
+    background: transparent;
+    border: var(--line-thin) solid var(--color-line);
+  }
+}

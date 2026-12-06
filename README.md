@@ -27,6 +27,9 @@ cd front && npm install && npm run dev           # site sur http://localhost:300
 Le front relaie `/api/**` vers l'API (`NUXT_API_BASE`, par défaut `http://localhost:8080`).
 En développement, le verrouillage du site est désactivé.
 
+Compte propriétaire en local : lancer l'API avec `TL_SETUP_TOKEN=<24 caractères ou plus>` et
+`TL_COOKIE_SECURE=false` (cookies sur http), puis ouvrir http://localhost:3000/admin.
+
 ## Tests
 
 ```bash

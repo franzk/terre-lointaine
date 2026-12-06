@@ -76,7 +76,7 @@ export default defineNuxtConfig({
       maxUploadFileRequestInBytes: 50_000_000,
     },
     // Derrière ka-proxy, toutes les requêtes semblent venir de la même IP : la limitation
-    // de débit sera faite par l'API (connexion, upload) à partir de X-Forwarded-For.
+    // de débit est faite par l'API (connexion, installation) à partir de X-Real-IP, écrasé par ka-proxy.
     rateLimiter: false,
     // Le contenu riche des fiches contient légitimement du balisage : la validation
     // et l'assainissement sont faits côté API, pas par un filtre XSS générique.

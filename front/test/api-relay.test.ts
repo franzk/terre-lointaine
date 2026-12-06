@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest'
 import { relayHeaders, relayTarget } from '../server/utils/api-relay'
 
 describe('relayHeaders', () => {
-  it('retire le mot de passe du site et les en-têtes de domaine falsifiables', () => {
+  it('retire le mot de passe du site et les en-têtes falsifiables, garde X-Real-IP', () => {
     expect(
       relayHeaders({
         authorization: 'Basic eDp5',
@@ -10,11 +10,12 @@ describe('relayHeaders', () => {
         forwarded: 'host=evil.example',
         cookie: 'SESSION=abc',
         'x-forwarded-for': '203.0.113.7',
+        'x-real-ip': '198.51.100.1',
         'content-type': 'application/json',
       }),
     ).toEqual({
       cookie: 'SESSION=abc',
-      'x-forwarded-for': '203.0.113.7',
+      'x-real-ip': '198.51.100.1',
       'content-type': 'application/json',
     })
   })
