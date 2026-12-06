@@ -28,14 +28,9 @@ server:
   servlet:
     session:
       cookie:
-        name: TL_SESSION
-        http-only: true
+        # Lu aussi par SessionConfig (TL_SESSION), le dépôt CSRF et KnownDevices.
         # L'API est derrière Nuxt et ka-proxy : elle ne voit pas le HTTPS, on force Secure.
         secure: ${TL_COOKIE_SECURE:true}
-        same-site: lax
-        # Le cookie survit à la fermeture du navigateur ; l'expiration réelle (30 jours
-        # sans usage) est contrôlée côté serveur par spring.session.timeout.
-        max-age: 400d
 
 tl:
   # Jeton de la page d'installation (secret GitHub TL_SETUP_TOKEN). Vide = installation fermée.

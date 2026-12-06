@@ -20,6 +20,7 @@ import org.springframework.security.web.context.HttpSessionSecurityContextReposi
 import org.springframework.security.web.context.SecurityContextRepository;
 import org.springframework.security.web.csrf.CookieCsrfTokenRepository;
 import org.springframework.security.web.csrf.CsrfTokenRepository;
+import org.springframework.security.web.csrf.CsrfTokenRequestAttributeHandler;
 
 /**
  * Règles d'accès.
@@ -32,7 +33,7 @@ import org.springframework.security.web.csrf.CsrfTokenRepository;
  *   <li>Tout le reste est refusé par défaut.</li>
  * </ul>
  *
- * CSRF (mode SPA) : jeton dans le cookie XSRF-TOKEN, émis par GET /api/auth/session et lisible par le front,
+ * CSRF (double soumission) : jeton dans le cookie XSRF-TOKEN, émis par GET /api/auth/session et lisible par le front,
  * renvoyé en en-tête X-XSRF-TOKEN sur toute écriture, y compris la connexion et l'installation.
  */
 @Configuration
@@ -53,12 +54,16 @@ public class SecurityConfig {
                 .requestMatchers(HttpMethod.POST, "/api/auth/setup", "/api/auth/login", "/api/auth/logout").permitAll()
                 .requestMatchers("/api/admin/**").hasRole("OWNER")
                 .anyRequest().denyAll())
-            .csrf(csrf -> csrf.spa().csrfTokenRepository(csrfTokenRepository))
+            .csrf(csrf -> csrf
+                .csrfTokenRepository(csrfTokenRepository)
+                // Jeton différé et comparé en clair (en-tête = valeur du cookie). Pas csrf.spa() :
+                // il charge le jeton à chaque requête et poserait un cookie sur toutes les réponses publiques.
+                .csrfTokenRequestHandler(new CsrfTokenRequestAttributeHandler()))
             .securityContext(context -> context.securityContextRepository(securityContextRepository))
             .logout(logout -> logout
                 .logoutUrl("/api/auth/logout")
                 .logoutSuccessHandler(new HttpStatusReturningLogoutSuccessHandler(HttpStatus.NO_CONTENT))
-                .deleteCookies("TL_SESSION"))
+                .deleteCookies(SessionConfig.SESSION_COOKIE))
             .exceptionHandling(ex -> ex.authenticationEntryPoint(new HttpStatusEntryPoint(HttpStatus.UNAUTHORIZED)))
             .requestCache(cache -> cache.disable())
             .httpBasic(basic -> basic.disable())
