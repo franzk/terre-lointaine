@@ -1,0 +1,120 @@
+# Terre Lointaine — production sur le VPS partagé.
+# Cloisonnement : réseau interne propre au projet ; seuls tl-front et tl-media rejoignent
+# le réseau partagé de ka-proxy. Aucun port n'est publié sur l'hôte.
+
+name: terre-lointaine
+
+# Durcissement commun : pas d'élévation de privilèges, nombre de processus borné.
+x-hardening: &hardening
+  security_opt: ["no-new-privileges:true"]
+  pids_limit: 200
+
+services:
+  tl-db:
+    image: postgres:18-alpine
+    container_name: tl-db
+    restart: unless-stopped
+    <<: *hardening
+    # Capacités minimales pour l'entrypoint de l'image (droits du volume, bascule vers l'utilisateur postgres).
+    cap_drop: [ALL]
+    cap_add: [CHOWN, DAC_OVERRIDE, FOWNER, SETGID, SETUID]
+    environment:
+      POSTGRES_DB: terre_lointaine
+      POSTGRES_USER: terre_lointaine
+      POSTGRES_PASSWORD: ${TL_DB_PASSWORD:?TL_DB_PASSWORD manquant}
+    command: ["postgres", "-c", "shared_buffers=64MB", "-c", "max_connections=30"]
+    volumes:
+      # PostgreSQL 18 : le volume se monte sur /var/lib/postgresql (données dans un sous-dossier versionné).
+      - tl_db_data:/var/lib/postgresql
+    networks: [tl-internal]
+    mem_limit: 256m
+    cpus: 1.0
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U terre_lointaine -d terre_lointaine"]
+      interval: 10s
+      timeout: 5s
+      retries: 10
+
+  tl-api:
+    image: ghcr.io/franzk/terre-lointaine/tl-api:${TL_API_VERSION:?TL_API_VERSION manquant}
+    container_name: tl-api
+    restart: unless-stopped
+    <<: *hardening
+    cap_drop: [ALL]
+    read_only: true
+    tmpfs: ["/tmp:size=64m"]
+    # Même utilisateur que le propriétaire du dossier des médias (fourni par deploy.sh).
+    user: "${TL_UID:?TL_UID manquant, lancer scripts/deploy.sh}:${TL_GID:?TL_GID manquant}"
+    depends_on:
+      tl-db:
+        condition: service_healthy
+    environment:
+      TL_DB_URL: jdbc:postgresql://tl-db:5432/terre_lointaine
+      TL_DB_USER: terre_lointaine
+      TL_DB_PASSWORD: ${TL_DB_PASSWORD}
+      TL_MEDIA_ROOT: /data/media
+    volumes:
+      - ${TL_MEDIA_PATH:?TL_MEDIA_PATH manquant}:/data/media
+    networks: [tl-internal]
+    mem_limit: 640m
+    cpus: 1.5
+    healthcheck:
+      test: ["CMD-SHELL", "wget -qO- http://localhost:8080/actuator/health | grep -q UP"]
+      interval: 15s
+      timeout: 5s
+      start_period: 60s
+      retries: 10
+
+  tl-front:
+    image: ghcr.io/franzk/terre-lointaine/tl-front:${TL_FRONT_VERSION:?TL_FRONT_VERSION manquant}
+    container_name: tl-front
+    restart: unless-stopped
+    <<: *hardening
+    cap_drop: [ALL]
+    read_only: true
+    tmpfs: ["/tmp:size=32m"]
+    depends_on:
+      tl-api:
+        condition: service_healthy
+    environment:
+      NUXT_API_BASE: http://tl-api:8080
+      NUXT_SITE_LOCKED: ${TL_SITE_LOCKED:-true}
+      NUXT_SITE_PASSWORD: ${TL_SITE_PASSWORD:-}
+    networks: [tl-internal, ka-proxy-network]
+    mem_limit: 384m
+    cpus: 1.0
+
+  tl-media:
+    image: nginx:stable-alpine
+    container_name: tl-media
+    restart: unless-stopped
+    <<: *hardening
+    cap_drop: [ALL]
+    cap_add: [CHOWN, SETGID, SETUID, NET_BIND_SERVICE]
+    read_only: true
+    tmpfs:
+      - /var/cache/nginx:size=16m
+      - /var/run:size=1m
+      - /tmp:size=8m
+      - /etc/nginx/conf.d:size=1m
+    environment:
+      # Tant que le site est caché, les médias ne sont pas indexables non plus.
+      TL_MEDIA_ROBOTS: ${TL_MEDIA_ROBOTS:-noindex, nofollow}
+      NGINX_ENVSUBST_FILTER: ^TL_
+    volumes:
+      - ${TL_MEDIA_PATH}/public:/usr/share/nginx/html:ro
+      - ./nginx/media.conf.template:/etc/nginx/templates/default.conf.template:ro
+    networks: [ka-proxy-network]
+    mem_limit: 32m
+    cpus: 0.5
+
+networks:
+  tl-internal:
+    name: tl-internal
+    internal: true
+  ka-proxy-network:
+    external: true
+
+volumes:
+  tl_db_data:
+    name: tl_db_data

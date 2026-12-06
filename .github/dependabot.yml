@@ -1,0 +1,27 @@
+# Mises à jour et alertes de sécurité automatiques (PR hebdomadaires, groupées).
+version: 2
+updates:
+  - package-ecosystem: npm
+    directory: /front
+    schedule: { interval: weekly }
+    groups:
+      front:
+        patterns: ["*"]
+  - package-ecosystem: gradle
+    directory: /api
+    schedule: { interval: weekly }
+    groups:
+      api:
+        patterns: ["*"]
+  - package-ecosystem: docker
+    directories: ["/api", "/front"]
+    schedule: { interval: weekly }
+  - package-ecosystem: docker-compose
+    directory: /deploy
+    schedule: { interval: weekly }
+  - package-ecosystem: github-actions
+    directory: /
+    schedule: { interval: weekly }
+    groups:
+      actions:
+        patterns: ["*"]
