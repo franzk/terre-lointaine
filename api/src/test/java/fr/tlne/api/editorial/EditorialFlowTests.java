@@ -224,10 +224,10 @@ class EditorialFlowTests {
     void mediaReferencesAreIgnoredWithWarningsUntilMediaExist() throws Exception {
         ObjectNode batch = example();
         entry(batch, "personne-a").put("coverMediaId", "portrait");
-        entry(batch, "personne-b").put("bodyMarkdown", "![Portrait](media:portrait) <b>gras</b> [x](javascript:alert(1))");
+        entry(batch, "personne-b").put("bodyMarkdown", "![Portrait](media:portrait) ![Pistage](https://exemple.fr/p.png) <b>gras</b> [x](javascript:alert(1))");
         JsonNode report = preview(franz, batch.toString());
-        // Le HTML brut et le lien dangereux restent des erreurs ; les médias ne sont que signalés.
-        assertThat(report.get("errorCount").asInt()).isEqualTo(2);
+        // HTML brut, lien dangereux et image distante restent des erreurs ; les médias ne sont que signalés.
+        assertThat(report.get("errorCount").asInt()).isEqualTo(3);
         assertThat(report.get("warnings").toString()).contains("Illustrations ignorées").contains("Images du texte");
     }
 

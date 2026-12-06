@@ -162,6 +162,13 @@ final class ImportPlanner {
                 mentionsUnpublished++;
             }
             if (!body.imageDestinations().isEmpty()) withImages.add(entry.id());
+            for (String image : body.imageDestinations()) {
+                // Contrat : seules les images déjà chargées dans l'univers (media:id), jamais d'URL distante.
+                if (!image.matches("media:[a-z0-9][a-z0-9_-]{0,127}")) {
+                    error(path + ".bodyMarkdown", entry.id(), "Image non autorisée : « " + image
+                        + " » (attendu : media:identifiant).");
+                }
+            }
             for (String link : body.linkDestinations()) {
                 if (!EditorialMarkdown.isSafeLink(link)) {
                     error(path + ".bodyMarkdown", entry.id(), "Lien non autorisé : « " + link + " ».");
