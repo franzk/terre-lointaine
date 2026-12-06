@@ -11,7 +11,7 @@ x-hardening: &hardening
 
 services:
   tl-db:
-    image: postgres:18-alpine
+    image: postgres:19-alpine
     container_name: tl-db
     restart: unless-stopped
     <<: *hardening
@@ -24,7 +24,7 @@ services:
       POSTGRES_PASSWORD: ${TL_DB_PASSWORD:?TL_DB_PASSWORD manquant}
     command: ["postgres", "-c", "shared_buffers=64MB", "-c", "max_connections=30"]
     volumes:
-      # PostgreSQL 18 : le volume se monte sur /var/lib/postgresql (données dans un sous-dossier versionné).
+      # Depuis PostgreSQL 18, le volume se monte sur /var/lib/postgresql (données dans un sous-dossier versionné).
       - tl_db_data:/var/lib/postgresql
     networks: [tl-internal]
     mem_limit: 256m

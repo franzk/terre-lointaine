@@ -1,3 +1,15 @@
+// Classpath du plugin Spring Boot (pas l'application) : commons-compress y tire commons-lang3 3.16.0,
+// signalé par Dependabot (faille corrigée en 3.18.0). À retirer quand le plugin le rattrape.
+buildscript {
+    dependencies {
+        constraints {
+            classpath("org.apache.commons:commons-lang3:3.18.0") {
+                because("CVE corrigée en 3.18.0 (alerte Dependabot)")
+            }
+        }
+    }
+}
+
 plugins {
     java
     id("org.springframework.boot") version "4.2.0"
