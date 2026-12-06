@@ -11,7 +11,7 @@ x-hardening: &hardening
 
 services:
   tl-db:
-    image: postgres:18-alpine
+    image: postgres:19-alpine
     container_name: tl-db
     restart: unless-stopped
     <<: *hardening
