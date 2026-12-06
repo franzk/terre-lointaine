@@ -3,10 +3,9 @@
 Le propriétaire (Franz) ne relit pas le code lui-même : Claude ouvre une PR par sujet, la relit,
 la fusionne quand la CI est verte, puis le déploiement part automatiquement de `main`.
 
-## Revues obligatoires
+## Avant chaque push et chaque fusion
 
-Avant chaque commit poussé et chaque fusion, appliquer la skill `revue`
-(`.claude/skills/revue/SKILL.md`) : trois revues bugs, sécurité, architecture, limitées au diff.
+Appliquer la skill `pr` (`.claude/skills/pr/SKILL.md`) : revues et mise à jour de `docs/`.
 
 ## Conventions de l'administration
 
