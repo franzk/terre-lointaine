@@ -82,13 +82,13 @@ updates** : les dépendances npm, Gradle, Docker et Actions sont alors surveill�
 
 ## 5. Déployer
 
-GitHub → Actions → **Build & Deploy** → Run workflow. Le workflow construit les images, les pousse sur GHCR,
+Automatique à chaque fusion sur `main`. À la main : GitHub → Actions → **Build & Deploy** → Run workflow. Le workflow construit les images, les pousse sur GHCR,
 copie `deploy/` sur le serveur et lance `scripts/deploy.sh`, qui installe aussi la sauvegarde quotidienne.
 
 Vérifier ensuite : `./scripts/status.sh` dans `/home/terre-lointaine-server`.
 
 Chaque image porte deux tags : sa version (`0.1.0`) et `sha-<commit>`. Le déploiement utilise `sha-<commit>`,
-donc **revenir en arrière** = relancer le workflow sur le commit précédent de `main`.
+donc **revenir en arrière** = `git revert` du commit fautif sur `main`, qui se redéploie aussitôt.
 
 Au premier build, vérifier la visibilité des paquets `tl-api` et `tl-front` dans GHCR (profil GitHub →
 Packages) : s'ils sont privés, renseigner `REGISTRY_TOKEN`, sinon `docker compose pull` échouera.

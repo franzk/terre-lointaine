@@ -1,7 +1,14 @@
 name: Build & Deploy
 
-# Déploiement manuel, comme pour Sgilt : Actions → Build & Deploy → Run workflow.
+# Déploiement automatique à chaque fusion sur main (recette immédiate), et manuel au besoin :
+# Actions → Build & Deploy → Run workflow (redéploie la tête de main).
 on:
+  push:
+    branches: [main]
+    # Documentation et réglages Dependabot : rien à redéployer.
+    paths-ignore:
+      - '**/*.md'
+      - '.github/dependabot.yml'
   workflow_dispatch:
 
 concurrency:
