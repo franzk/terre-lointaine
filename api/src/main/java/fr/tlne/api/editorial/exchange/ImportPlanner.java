@@ -43,7 +43,9 @@ final class ImportPlanner {
     private final Set<String> published;
     private final Set<String> unpublishedChanges;
     private final ImportBatch batch;
+    /** Erreurs listées (au plus MAX_LISTED_ERRORS) et nombre total : un lot aberrant n'épuise pas la mémoire. */
     private final List<ImportIssue> errors = new ArrayList<>();
+    private int errorCount;
     private final List<ImportIssue> warnings = new ArrayList<>();
     /** Chemin dans le lot de chaque fiche, piste, etc. fournie. */
     private final Map<String, String> entryPaths = new HashMap<>();
@@ -65,10 +67,10 @@ final class ImportPlanner {
 
     private ImportPlan run(long revision, String universeId) {
         if (!universeId.equals(batch.universeId())) {
+            // Lot d'un autre univers : on s'arrête là, sans rien comparer à l'état de travail.
             error("$.universeId", batch.universeId(),
                 "Le lot vise l'univers « " + batch.universeId() + " », pas « " + universeId + " ».");
-            return new ImportPlan(ImportReport.rejected(revision, errors), List.of(), List.of(), List.of(),
-                List.of(), List.of(), List.of());
+            return ImportPlan.rejected(ImportReport.rejected(revision, errors));
         }
         if (batch.isEmpty()) error("$", null, "Le lot ne contient aucun objet à importer.");
         if (batch.mapCount() > 0) {
@@ -145,7 +147,13 @@ final class ImportPlanner {
                     "Les illustrations ne sont pas encore prises en charge : mettre coverMediaId à null.");
             }
 
-            EditorialMarkdown.Analysis body = EditorialMarkdown.analyse(entry.bodyMarkdown());
+            EditorialMarkdown.Analysis body;
+            try {
+                body = EditorialMarkdown.analyse(entry.bodyMarkdown());
+            } catch (StackOverflowError e) {
+                error(path + ".bodyMarkdown", entry.id(), "Contenu trop imbriqué (citations ou listes).");
+                continue;
+            }
             for (String target : body.mentionTargets()) {
                 if (!projected.entries.containsKey(target)) {
                     error(path + ".bodyMarkdown", entry.id(), "Mention d'une fiche inconnue : « " + target + " ».");
@@ -422,17 +430,15 @@ final class ImportPlanner {
         int distinctParentages = new HashSet<>(batch.parentages().stream().map(Item::value).toList()).size();
         int distinctUnions = new HashSet<>(batch.unions().stream().map(Item::value).toList()).size();
 
-        boolean valid = errors.isEmpty();
+        boolean valid = errorCount == 0;
         ImportReport report = new ImportReport(revision, valid, false, typeCounts, entryCounts, treeCounts,
             trackCounts,
             new RelationCounts(newParentages.size(), distinctParentages - newParentages.size()),
             new RelationCounts(newUnions.size(), distinctUnions - newUnions.size()),
             changes,
-            errors.stream().limit(ImportReport.MAX_LISTED_ERRORS).toList(), errors.size(),
+            List.copyOf(errors), errorCount,
             List.copyOf(warnings));
-        if (!valid) {
-            return new ImportPlan(report, List.of(), List.of(), List.of(), List.of(), List.of(), List.of());
-        }
+        if (!valid) return ImportPlan.rejected(report);
         return new ImportPlan(report, types, entries, trees, tracks, List.copyOf(newParentages), List.copyOf(newUnions));
     }
 
@@ -533,7 +539,8 @@ final class ImportPlanner {
     }
 
     private void error(String path, String id, String message) {
-        errors.add(new ImportIssue(path, id, message));
+        errorCount++;
+        if (errors.size() < ImportReport.MAX_LISTED_ERRORS) errors.add(new ImportIssue(path, id, message));
     }
 
     private void warning(String path, String id, String message) {

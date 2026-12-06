@@ -22,15 +22,11 @@ useSeoMeta({ title: () => t('admin.entries.title') })
 
 const universe = await useAdminUniverse()
 const base = computed(() => `/api/admin/universes/${encodeURIComponent(universe.value?.id ?? '')}`)
-const {
-  data,
-  error: loadError,
-  refresh,
-} = await useFetch<EntryList>(() => `${base.value}/entries`, {
+const { data, refresh } = await useFetch<EntryList>(() => `${base.value}/entries`, {
   key: 'admin-entries',
+  ...adminFetchHooks,
   default: () => ({ types: [], entries: [] }),
 })
-redirectOnUnauthorized(loadError)
 
 const typeFilter = ref('')
 const stateFilter = ref<'' | EntryState>('')
@@ -86,7 +82,8 @@ async function publishAll() {
 
 <template>
   <AdminPanel :title="t('admin.entries.title')" wide back>
-    <p v-if="!data.entries.length" class="form__hint">
+    <p v-if="!universe" class="form__error" role="alert">{{ t('admin.home.noUniverse') }}</p>
+    <p v-else-if="!data.entries.length" class="form__hint">
       {{ t('admin.entries.empty') }}
       <NuxtLink to="/admin/import">{{ t('admin.home.import') }}</NuxtLink>
     </p>

@@ -28,9 +28,10 @@ class EditorialMarkdownTests {
     @Test
     void publishedMentionUsesTheCurrentTitleAndOthersStayNeutral() {
         String html = publicHtml("[[fiche:a|Ancien]] puis [[fiche:secret|Libellé]] et [[fiche:x]]");
-        assertThat(html).contains("<a href=\"/fiches/a\" class=\"mention\"")
+        assertThat(html).contains("href=\"/fiches/a\"").contains("class=\"mention\"")
             .contains("Titre &lt;A&gt;")
             .contains("<span class=\"mention mention--hidden\">Libellé</span>")
+            .contains("<span class=\"mention mention--hidden\">&#x2026;</span>")
             .doesNotContain("secret").doesNotContain("fiche:x");
     }
 

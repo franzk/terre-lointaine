@@ -18,6 +18,10 @@ record ImportPlan(
         List<ParentageRecord> parentages,
         List<UnionRecord> unions) {
 
+    static ImportPlan rejected(ImportReport report) {
+        return new ImportPlan(report, List.of(), List.of(), List.of(), List.of(), List.of(), List.of());
+    }
+
     boolean hasWrites() {
         return !(types.isEmpty() && entries.isEmpty() && trees.isEmpty() && tracks.isEmpty()
             && parentages.isEmpty() && unions.isEmpty());

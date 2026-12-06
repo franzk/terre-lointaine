@@ -1,7 +1,6 @@
 package fr.tlne.api.editorial.exchange;
 
 import fr.tlne.api.editorial.EditorialRepository;
-import java.util.ArrayList;
 import java.util.List;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -19,8 +18,6 @@ public class ImportService {
 
     /** Taille maximale d'un lot (environ huit fois le plus gros lot prévu par le propriétaire). */
     public static final int MAX_BYTES = 5 * 1024 * 1024;
-    static final int MAX_ENTRIES = 1000;
-    static final int MAX_OTHER_ITEMS = 5000;
 
     /** Le lot a changé d'état entre l'aperçu et la confirmation : il faut un nouvel aperçu. */
     public static final class StaleRevisionException extends RuntimeException {
@@ -62,12 +59,9 @@ public class ImportService {
             repository.upsertTrees(universeId, plan.trees());
             repository.addParentages(universeId, plan.parentages());
             repository.addUnions(universeId, plan.unions());
-            repository.bumpRevision(universeId);
-            revision++;
         }
-        ImportReport r = plan.report();
-        return new ImportReport(revision, true, true, r.types(), r.entries(), r.trees(), r.tracks(), r.parentages(),
-            r.unions(), r.changes(), r.errors(), r.errorCount(), r.warnings());
+        // Les écritures ont avancé la révision (déclencheurs SQL) : le front la reprend pour un lot suivant.
+        return plan.report().asApplied(repository.revision(universeId));
     }
 
     private ImportPlan plan(String universeId, byte[] body, long revision) {
@@ -82,7 +76,7 @@ public class ImportService {
         if (root == null || root.isMissingNode()) {
             return rejected(revision, new ImportIssue("$", null, "Le fichier est vide."));
         }
-        List<ImportIssue> sizeErrors = checkSizes(root);
+        List<ImportIssue> sizeErrors = ImportLimits.check(root);
         if (!sizeErrors.isEmpty()) return rejected(revision, sizeErrors);
         List<ImportIssue> schemaErrors = schema.validate(root);
         if (!schemaErrors.isEmpty()) return rejected(revision, schemaErrors);
@@ -92,27 +86,11 @@ public class ImportService {
             repository.publishedEntryIds(universeId), repository.entriesWithUnpublishedChanges(universeId), batch);
     }
 
-    private static List<ImportIssue> checkSizes(JsonNode root) {
-        List<ImportIssue> errors = new ArrayList<>();
-        if (!root.isObject()) return errors;
-        for (String collection : List.of("types", "entries", "parentages", "unions", "trees", "tracks", "maps")) {
-            JsonNode array = root.get(collection);
-            int max = "entries".equals(collection) ? MAX_ENTRIES : MAX_OTHER_ITEMS;
-            if (array != null && array.isArray() && array.size() > max) {
-                errors.add(new ImportIssue("$." + collection, null,
-                    "Trop d'objets dans « " + collection + " » : " + array.size() + " (maximum " + max
-                        + " par lot). Découper le lot."));
-            }
-        }
-        return errors;
-    }
-
     private static ImportPlan rejected(long revision, ImportIssue issue) {
         return rejected(revision, List.of(issue));
     }
 
     private static ImportPlan rejected(long revision, List<ImportIssue> issues) {
-        return new ImportPlan(ImportReport.rejected(revision, issues), List.of(), List.of(), List.of(), List.of(),
-            List.of(), List.of());
+        return ImportPlan.rejected(ImportReport.rejected(revision, issues));
     }
 }

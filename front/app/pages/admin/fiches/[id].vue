@@ -21,8 +21,8 @@ const {
   refresh,
 } = await useFetch<EntryPreview>(() => `${base.value}/entries/${encodeURIComponent(id.value)}`, {
   key: () => `admin-entry-${id.value}`,
+  ...adminFetchHooks,
 })
-redirectOnUnauthorized(loadError)
 useSeoMeta({ title: () => entry.value?.title ?? t('admin.entries.preview') })
 
 const busy = ref(false)

@@ -1,4 +1,3 @@
-import { errorStatus } from '~/utils/http'
 import { handleUnauthorized } from '~/utils/unauthorized'
 
 export interface OwnedUniverse {
@@ -6,23 +5,22 @@ export interface OwnedUniverse {
   title: string
 }
 
-/** À appeler après chaque lecture d'administration (useFetch) : un 401 renvoie vers la connexion. */
-export function redirectOnUnauthorized(error: Ref<unknown>) {
-  watch(
-    error,
-    async (value) => {
-      if (value && errorStatus(value) === 401) await handleUnauthorized()
-    },
-    { immediate: true },
-  )
+/**
+ * À étaler dans chaque useFetch d'administration : un 401 (session expirée) renvoie vers la connexion,
+ * côté navigateur. Les écritures passent par apiWrite, qui fait de même.
+ */
+export const adminFetchHooks = {
+  onResponseError({ response }: { response: Response }) {
+    if (import.meta.client && response.status === 401) void handleUnauthorized()
+  },
 }
 
 /** Univers administré (V1 : le premier, et le seul, du propriétaire). */
 export async function useAdminUniverse() {
-  const { data, error } = await useFetch<OwnedUniverse[]>('/api/admin/universes', {
+  const { data } = await useFetch<OwnedUniverse[]>('/api/admin/universes', {
     key: 'admin-universes',
     default: () => [],
+    ...adminFetchHooks,
   })
-  redirectOnUnauthorized(error)
-  return computed(() => data.value?.[0] ?? null)
+  return computed(() => data.value[0] ?? null)
 }

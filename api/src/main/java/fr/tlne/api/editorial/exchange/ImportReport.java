@@ -37,6 +37,12 @@ public record ImportReport(
     /** Objet créé ou modifié (les objets identiques ne sont que comptés). */
     public record Change(String collection, String id, String title, Kind kind) {}
 
+    /** Le même rapport, une fois le lot enregistré (révision après écriture). */
+    ImportReport asApplied(long newRevision) {
+        return new ImportReport(newRevision, true, true, types, entries, trees, tracks, parentages, unions, changes,
+            errors, errorCount, warnings);
+    }
+
     static ImportReport rejected(long revision, List<ImportIssue> errors) {
         return new ImportReport(revision, false, false, Counts.NONE, Counts.NONE, Counts.NONE, Counts.NONE,
             RelationCounts.NONE, RelationCounts.NONE, List.of(),

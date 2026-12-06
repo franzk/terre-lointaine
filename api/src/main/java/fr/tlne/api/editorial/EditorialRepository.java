@@ -12,6 +12,9 @@ import java.util.HashSet;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.HashMap;
+import java.util.Optional;
+import java.time.Instant;
 import java.util.Set;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.stereotype.Repository;
@@ -69,14 +72,71 @@ public class EditorialRepository {
         return state;
     }
 
+    /**
+     * État de publication d'une fiche e jointe (LEFT JOIN) à sa version publique p.
+     * Seule définition de « modifiée depuis la publication » : ajouter ici toute nouvelle colonne publiée.
+     */
+    public static final String STATE_SQL = """
+        CASE WHEN p.id IS NULL THEN 'DRAFT'
+             WHEN (e.type_id, e.title, e.body_markdown, e.data) IS DISTINCT FROM (p.type_id, p.title, p.body_markdown, p.data)
+             THEN 'MODIFIED' ELSE 'PUBLISHED' END""";
+
+    private static final String WITH_STATE = """
+        FROM entry e LEFT JOIN public_entry p ON p.universe_id = e.universe_id AND p.id = e.id
+        WHERE e.universe_id = ?""";
+
+    /** État d'une fiche vu de l'administration. */
+    public enum PublicationState { DRAFT, PUBLISHED, MODIFIED }
+
+    public record TypeSummary(String id, String label, boolean nativeType) {}
+
+    public record EntrySummary(String id, String typeId, String title, PublicationState state, Instant updatedAt) {}
+
+    public record WorkingEntry(String id, String typeId, String typeLabel, String title, PublicationState state,
+                               String bodyMarkdown) {}
+
+    public List<TypeSummary> types(String universeId) {
+        return jdbc.query("SELECT id, label, native FROM entry_type WHERE universe_id = ? ORDER BY NOT native, label, id",
+            (rs, i) -> new TypeSummary(rs.getString(1), rs.getString(2), rs.getBoolean(3)), universeId);
+    }
+
+    public List<EntrySummary> entrySummaries(String universeId) {
+        return jdbc.query("SELECT e.id, e.type_id, e.title, " + STATE_SQL + ", e.updated_at " + WITH_STATE
+                + " ORDER BY lower(e.title), e.id",
+            (rs, i) -> new EntrySummary(rs.getString(1), rs.getString(2), rs.getString(3),
+                PublicationState.valueOf(rs.getString(4)), rs.getTimestamp(5).toInstant()),
+            universeId);
+    }
+
+    public Optional<WorkingEntry> workingEntry(String universeId, String entryId) {
+        return jdbc.query("""
+            SELECT e.id, e.type_id, t.label, e.title, %s, e.body_markdown
+            FROM entry e
+            JOIN entry_type t ON t.universe_id = e.universe_id AND t.id = e.type_id
+            LEFT JOIN public_entry p ON p.universe_id = e.universe_id AND p.id = e.id
+            WHERE e.universe_id = ? AND e.id = ?""".formatted(STATE_SQL),
+            (rs, i) -> new WorkingEntry(rs.getString(1), rs.getString(2), rs.getString(3), rs.getString(4),
+                PublicationState.valueOf(rs.getString(5)), rs.getString(6)),
+            universeId, entryId).stream().findFirst();
+    }
+
+    public Map<String, String> workingTitles(String universeId) {
+        Map<String, String> titles = new HashMap<>();
+        jdbc.query("SELECT id, title FROM entry WHERE universe_id = ?",
+            rs -> { titles.put(rs.getString(1), rs.getString(2)); }, universeId);
+        return titles;
+    }
+
+    /** Fiches en brouillon ou modifiées depuis leur publication. */
+    public List<String> entriesToPublish(String universeId) {
+        return jdbc.queryForList("SELECT e.id " + WITH_STATE + " AND " + STATE_SQL + " <> 'PUBLISHED' ORDER BY e.id",
+            String.class, universeId);
+    }
+
     /** Fiches publiées dont la version de travail diffère de la version publique. */
     public Set<String> entriesWithUnpublishedChanges(String universeId) {
-        return new HashSet<>(jdbc.queryForList("""
-            SELECT e.id FROM entry e
-            JOIN public_entry p ON p.universe_id = e.universe_id AND p.id = e.id
-            WHERE e.universe_id = ?
-              AND (e.type_id, e.title, e.body_markdown, e.data) IS DISTINCT FROM (p.type_id, p.title, p.body_markdown, p.data)
-            """, String.class, universeId));
+        return new HashSet<>(jdbc.queryForList("SELECT e.id " + WITH_STATE + " AND " + STATE_SQL + " = 'MODIFIED'",
+            String.class, universeId));
     }
 
     public Set<String> publishedEntryIds(String universeId) {
@@ -84,17 +144,16 @@ public class EditorialRepository {
             "SELECT id FROM public_entry WHERE universe_id = ?", String.class, universeId));
     }
 
-    /** Verrouille l'univers pour la durée de la transaction et renvoie sa révision. */
+    /**
+     * Verrouille l'univers pour la durée de la transaction et renvoie sa révision.
+     * La révision est avancée par déclencheur SQL à chaque écriture de l'état de travail (migration V3).
+     */
     public long lockRevision(String universeId) {
         return jdbc.queryForObject("SELECT revision FROM universe WHERE id = ? FOR UPDATE", Long.class, universeId);
     }
 
     public long revision(String universeId) {
         return jdbc.queryForObject("SELECT revision FROM universe WHERE id = ?", Long.class, universeId);
-    }
-
-    public void bumpRevision(String universeId) {
-        jdbc.update("UPDATE universe SET revision = revision + 1 WHERE id = ?", universeId);
     }
 
     private <T> void batch(String sql, Collection<T> rows, java.util.function.Function<T, Object[]> values) {

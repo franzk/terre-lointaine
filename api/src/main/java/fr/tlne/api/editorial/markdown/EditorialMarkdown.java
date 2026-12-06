@@ -137,8 +137,12 @@ public final class EditorialMarkdown {
     }
 
     private static String mentionText(MentionNode mention, String title) {
-        if (title != null) return title;
-        return mention.label() != null && !mention.label().isBlank() ? mention.label().strip() : "…";
+        return title != null ? title : fallbackLabel(mention.label());
+    }
+
+    /** Libellé de secours d'une mention non liée : celui de l'auteur, sinon « … » (jamais l'identifiant). */
+    private static String fallbackLabel(String label) {
+        return label != null && !label.isBlank() ? label.strip() : "…";
     }
 
     // --- Analyse ---
@@ -189,8 +193,8 @@ public final class EditorialMarkdown {
                 if (m.start() > last) text.insertBefore(new Text(literal.substring(last, m.start())));
                 String[] mention = original(m.group(1));
                 if (insideLink) {
-                    // Pas de lien dans un lien : on garde le libellé seul.
-                    text.insertBefore(new Text(mention[1] != null ? mention[1] : mention[0]));
+                    // Pas de lien dans un lien : libellé seul, jamais l'identifiant (fiche peut-être non publiée).
+                    text.insertBefore(new Text(fallbackLabel(mention[1])));
                 } else {
                     text.insertBefore(new MentionNode(mention[0], mention[1]));
                 }
@@ -245,15 +249,22 @@ public final class EditorialMarkdown {
             MentionNode mention = (MentionNode) node;
             Optional<MentionTarget> target = resolve.apply(mention.targetId());
             if (target.isPresent()) {
-                html.tag("a", Map.of("href", target.get().href(), "class", "mention"));
+                html.tag("a", attributes("href", target.get().href(), "class", "mention"));
                 html.text(target.get().title());
                 html.tag("/a");
             } else {
-                html.tag("span", Map.of("class", "mention mention--hidden"));
+                html.tag("span", attributes("class", "mention mention--hidden"));
                 html.text(mentionText(mention, null));
                 html.tag("/span");
             }
         }
+    }
+
+    /** Attributs dans l'ordre donné (HTML stable d'un rendu à l'autre). */
+    private static Map<String, String> attributes(String... pairs) {
+        Map<String, String> map = new java.util.LinkedHashMap<>();
+        for (int i = 0; i < pairs.length; i += 2) map.put(pairs[i], pairs[i + 1]);
+        return map;
     }
 
     /** Pas encore de médias : une image est rendue par son texte alternatif. */

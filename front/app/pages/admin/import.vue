@@ -5,7 +5,8 @@ const { t } = useI18n()
 useSeoMeta({ title: () => t('admin.import.title') })
 
 const universe = await useAdminUniverse()
-const text = ref('')
+// État partagé (useState) : il survit au passage par la connexion si la session expire en cours d'import.
+const text = useState('admin-import-text', () => '')
 const fileName = ref('')
 const report = ref<ImportReport | null>(null)
 const pending = ref(false)
@@ -42,7 +43,11 @@ function httpMessage(e: unknown): string {
 }
 
 async function check() {
-  if (!universe.value || !text.value.trim()) return
+  if (!text.value.trim()) return
+  if (!universe.value) {
+    error.value = t('admin.home.noUniverse')
+    return
+  }
   pending.value = true
   error.value = ''
   report.value = null
@@ -69,7 +74,11 @@ async function apply() {
     // 422 : le lot est devenu invalide entre-temps ; le rapport est dans le corps de la réponse.
     const data = (e as { data?: ImportReport }).data
     if (errorStatus(e) === 422 && data?.errors) report.value = data
-    else error.value = httpMessage(e)
+    else {
+      // 409 : l'aperçu est périmé, il faut vérifier à nouveau (on retire le bouton « Importer »).
+      if (errorStatus(e) === 409) report.value = null
+      error.value = httpMessage(e)
+    }
   } finally {
     pending.value = false
   }

@@ -41,6 +41,7 @@ class EditorialFlowTests {
     @Autowired LoginThrottle throttle;
     @Autowired PasswordEncoder passwordEncoder;
     @Autowired JsonMapper json;
+    @Autowired fr.tlne.api.editorial.exchange.ImportSchema schema;
 
     Browser franz;
 
@@ -334,11 +335,79 @@ class EditorialFlowTests {
         assertThat(postJson(other, BASE + "/import?revision=1", example().toString()).getStatus()).isEqualTo(404);
         assertThat(postJson(other, BASE + "/entries/personne-a/publish", "").getStatus()).isEqualTo(404);
         assertThat(postJson(other, BASE + "/publish-all", "").getStatus()).isEqualTo(404);
+        assertThat(postJson(franz, BASE + "/entries/personne-a/publish", "").getStatus()).isEqualTo(200);
+        assertThat(postJson(other, BASE + "/entries/personne-a/unpublish", "").getStatus()).isEqualTo(404);
+        assertThat(getPath(anonymous(), "/api/public/universes/" + UNIVERSE + "/entries/personne-a").getStatus())
+            .isEqualTo(200);
 
         // Un lot visant l'univers de Franz depuis le sien est refusé (pas de changement d'univers par l'import).
         ObjectNode batch = example();
         JsonNode report = read(postJson(other, "/api/admin/universes/autre-univers/import/preview", batch.toString()));
         assertThat(report.get("valid").asBoolean()).isFalse();
-        assertThat(jdbc.queryForObject("SELECT count(*) FROM public_entry", Integer.class)).isZero();
+        assertThat(jdbc.queryForObject("SELECT count(*) FROM public_entry", Integer.class)).isEqualTo(1);
+    }
+
+    // --- Cas limites ---
+
+    @Test
+    void exportFollowsTheNormativeSchema() throws Exception {
+        importBatch(example().toString());
+        JsonNode export = read(getPath(franz, BASE + "/export"));
+        assertThat(schema.validate(export)).isEmpty();
+    }
+
+    @Test
+    void anEntryCannotChangeTypeAndIdsAreUniqueInABatch() throws Exception {
+        ObjectNode batch = example();
+        importBatch(batch.toString());
+        ObjectNode moved = entry(batch, "principe-a");
+        moved.put("typeId", "people");
+        ((ArrayNode) batch.get("entries")).add(moved.deepCopy());
+        JsonNode report = preview(franz, batch.toString());
+        assertThat(report.get("errors").toString()).contains("ne change pas de type").contains("Identifiant en double");
+    }
+
+    @Test
+    void invalidBatchAtConfirmationIs422AndWritesNothing() throws Exception {
+        ObjectNode batch = example();
+        entry(batch, "personne-a").put("bodyMarkdown", "[[fiche:inconnue]]");
+        long revision = jdbc.queryForObject("SELECT revision FROM universe", Long.class);
+        MockHttpServletResponse response = postJson(franz, BASE + "/import?revision=" + revision, batch.toString());
+        assertThat(response.getStatus()).isEqualTo(422);
+        assertThat(read(response).get("valid").asBoolean()).isFalse();
+        assertThat(jdbc.queryForObject("SELECT count(*) FROM entry", Integer.class)).isZero();
+    }
+
+    @Test
+    void tooLargeBodyIs413() throws Exception {
+        String huge = "{\"pad\":\"" + "x".repeat(5 * 1024 * 1024) + "\"}";
+        assertThat(postJson(franz, BASE + "/import/preview", huge).getStatus()).isEqualTo(413);
+    }
+
+    @Test
+    void nulCharactersAreRefusedAtPreview() throws Exception {
+        ObjectNode batch = example();
+        entry(batch, "personne-a").put("title", "Personne\u0000A");
+        JsonNode report = preview(franz, batch.toString());
+        assertThat(report.get("valid").asBoolean()).isFalse();
+        assertThat(report.get("errors").get(0).get("path").asString()).isEqualTo("$.entries[0].title");
+    }
+
+    @Test
+    void mentionInsideALinkNeverRevealsAnUnpublishedId() throws Exception {
+        ObjectNode batch = example();
+        entry(batch, "personne-a").put("bodyMarkdown", "[voir [[fiche:personne-c]]](https://exemple.fr)");
+        importBatch(batch.toString());
+        assertThat(postJson(franz, BASE + "/entries/personne-a/publish", "").getStatus()).isEqualTo(200);
+        JsonNode page = read(getPath(anonymous(), "/api/public/universes/" + UNIVERSE + "/entries/personne-a"));
+        assertThat(page.get("html").asString()).doesNotContain("personne-c");
+        assertThat(jdbc.queryForObject("SELECT excerpt FROM public_entry", String.class)).doesNotContain("personne-c");
+    }
+
+    @Test
+    void anyWorkingWriteMakesAnOlderPreviewStale() throws Exception {
+        long before = jdbc.queryForObject("SELECT revision FROM universe", Long.class);
+        jdbc.update("INSERT INTO entry_type (universe_id, id, label) VALUES (?, 'autre', 'Autre')", UNIVERSE);
+        assertThat(jdbc.queryForObject("SELECT revision FROM universe", Long.class)).isGreaterThan(before);
     }
 }

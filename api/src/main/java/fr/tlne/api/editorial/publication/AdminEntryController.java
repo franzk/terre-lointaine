@@ -1,16 +1,19 @@
 package fr.tlne.api.editorial.publication;
 
 import fr.tlne.api.auth.OwnerPrincipal;
+import fr.tlne.api.editorial.EditorialRepository;
+import fr.tlne.api.editorial.EditorialRepository.EntrySummary;
+import fr.tlne.api.editorial.EditorialRepository.PublicationState;
+import fr.tlne.api.editorial.EditorialRepository.TypeSummary;
+import fr.tlne.api.editorial.EditorialRepository.WorkingEntry;
+import fr.tlne.api.editorial.FrontRoutes;
 import fr.tlne.api.editorial.markdown.EditorialMarkdown;
 import fr.tlne.api.editorial.markdown.EditorialMarkdown.MentionTarget;
 import fr.tlne.api.universe.UniverseAccess;
-import java.time.Instant;
-import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 import org.springframework.http.HttpStatus;
-import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.security.core.annotation.AuthenticationPrincipal;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.web.bind.annotation.GetMapping;
@@ -25,43 +28,28 @@ import org.springframework.web.server.ResponseStatusException;
 @RequestMapping("/api/admin/universes/{universeId}")
 public class AdminEntryController {
 
-    public record TypeSummary(String id, String label, boolean nativeType) {}
-
-    public record EntrySummary(String id, String typeId, String title, PublicationService.State state, Instant updatedAt) {}
-
     public record EntryList(List<TypeSummary> types, List<EntrySummary> entries) {}
 
-    public record EntryPreview(String id, String typeId, String typeLabel, String title,
-                               PublicationService.State state, String html) {}
+    public record EntryPreview(String id, String typeId, String typeLabel, String title, PublicationState state,
+                               String html) {}
 
     public record PublishResult(int published) {}
 
     private final UniverseAccess access;
     private final PublicationService publication;
-    private final JdbcTemplate jdbc;
+    private final EditorialRepository working;
 
-    public AdminEntryController(UniverseAccess access, PublicationService publication, JdbcTemplate jdbc) {
+    public AdminEntryController(UniverseAccess access, PublicationService publication, EditorialRepository working) {
         this.access = access;
         this.publication = publication;
-        this.jdbc = jdbc;
+        this.working = working;
     }
 
     @GetMapping("/entries")
     @Transactional(readOnly = true)
     public EntryList list(@AuthenticationPrincipal OwnerPrincipal owner, @PathVariable String universeId) {
         access.requireOwned(owner, universeId);
-        List<TypeSummary> types = jdbc.query(
-            "SELECT id, label, native FROM entry_type WHERE universe_id = ? ORDER BY NOT native, label, id",
-            (rs, i) -> new TypeSummary(rs.getString(1), rs.getString(2), rs.getBoolean(3)), universeId);
-        List<EntrySummary> entries = jdbc.query("""
-            SELECT e.id, e.type_id, e.title, %s AS state, e.updated_at
-            FROM entry e LEFT JOIN public_entry p ON p.universe_id = e.universe_id AND p.id = e.id
-            WHERE e.universe_id = ?
-            ORDER BY lower(e.title), e.id""".formatted(PublicationService.STATE_SQL),
-            (rs, i) -> new EntrySummary(rs.getString(1), rs.getString(2), rs.getString(3),
-                PublicationService.State.valueOf(rs.getString(4)), rs.getTimestamp(5).toInstant()),
-            universeId);
-        return new EntryList(types, entries);
+        return new EntryList(working.types(universeId), working.entrySummaries(universeId));
     }
 
     @GetMapping("/entries/{entryId}")
@@ -69,23 +57,11 @@ public class AdminEntryController {
     public EntryPreview preview(@AuthenticationPrincipal OwnerPrincipal owner, @PathVariable String universeId,
                                 @PathVariable String entryId) {
         access.requireOwned(owner, universeId);
-        List<EntryPreview> found = jdbc.query("""
-            SELECT e.id, e.type_id, t.label, e.title, %s AS state, e.body_markdown
-            FROM entry e
-            JOIN entry_type t ON t.universe_id = e.universe_id AND t.id = e.type_id
-            LEFT JOIN public_entry p ON p.universe_id = e.universe_id AND p.id = e.id
-            WHERE e.universe_id = ? AND e.id = ?""".formatted(PublicationService.STATE_SQL),
-            (rs, i) -> new EntryPreview(rs.getString(1), rs.getString(2), rs.getString(3), rs.getString(4),
-                PublicationService.State.valueOf(rs.getString(5)), rs.getString(6)),
-            universeId, entryId);
-        if (found.isEmpty()) throw new ResponseStatusException(HttpStatus.NOT_FOUND);
-        EntryPreview entry = found.getFirst();
+        WorkingEntry entry = working.workingEntry(universeId, entryId).orElseThrow(AdminEntryController::notFound);
         // Aperçu privé : les mentions mènent aux aperçus des autres fiches de travail.
-        Map<String, String> titles = new HashMap<>();
-        jdbc.query("SELECT id, title FROM entry WHERE universe_id = ?",
-            rs -> { titles.put(rs.getString(1), rs.getString(2)); }, universeId);
-        String html = EditorialMarkdown.toHtml(entry.html(), id -> Optional.ofNullable(titles.get(id))
-            .map(title -> new MentionTarget("/admin/fiches/" + id, title)));
+        Map<String, String> titles = working.workingTitles(universeId);
+        String html = EditorialMarkdown.toHtml(entry.bodyMarkdown(), id -> Optional.ofNullable(titles.get(id))
+            .map(title -> new MentionTarget(FrontRoutes.adminEntry(id), title)));
         return new EntryPreview(entry.id(), entry.typeId(), entry.typeLabel(), entry.title(), entry.state(), html);
     }
 
@@ -93,19 +69,23 @@ public class AdminEntryController {
     public void publish(@AuthenticationPrincipal OwnerPrincipal owner, @PathVariable String universeId,
                         @PathVariable String entryId) {
         access.requireOwned(owner, universeId);
-        if (!publication.publish(universeId, entryId)) throw new ResponseStatusException(HttpStatus.NOT_FOUND);
+        if (!publication.publish(universeId, entryId)) throw notFound();
     }
 
     @PostMapping("/entries/{entryId}/unpublish")
     public void unpublish(@AuthenticationPrincipal OwnerPrincipal owner, @PathVariable String universeId,
                           @PathVariable String entryId) {
         access.requireOwned(owner, universeId);
-        if (!publication.unpublish(universeId, entryId)) throw new ResponseStatusException(HttpStatus.NOT_FOUND);
+        if (!publication.unpublish(universeId, entryId)) throw notFound();
     }
 
     @PostMapping("/publish-all")
     public PublishResult publishAll(@AuthenticationPrincipal OwnerPrincipal owner, @PathVariable String universeId) {
         access.requireOwned(owner, universeId);
         return new PublishResult(publication.publishPending(universeId));
+    }
+
+    private static ResponseStatusException notFound() {
+        return new ResponseStatusException(HttpStatus.NOT_FOUND);
     }
 }

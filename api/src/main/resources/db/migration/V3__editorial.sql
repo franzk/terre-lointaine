@@ -118,8 +118,37 @@ CREATE TABLE track (
     FOREIGN KEY (universe_id, parent_event_id) REFERENCES entry (universe_id, id) DEFERRABLE INITIALLY DEFERRED
 );
 
+-- Toute écriture de l'état de travail avance la révision de l'univers (aperçu d'import périmé → 409),
+-- quel que soit le code qui écrit (import aujourd'hui, saisie manuelle demain).
+CREATE FUNCTION bump_universe_revision() RETURNS trigger LANGUAGE plpgsql AS $$
+BEGIN
+    UPDATE universe SET revision = revision + 1
+    WHERE id IN (SELECT DISTINCT universe_id FROM changed_rows);
+    RETURN NULL;
+END;
+$$;
+
+DO $$
+DECLARE
+    t TEXT;
+BEGIN
+    FOREACH t IN ARRAY ARRAY['entry_type', 'entry', 'parentage', 'partnership', 'family_tree',
+                             'family_tree_member', 'track'] LOOP
+        EXECUTE format('CREATE TRIGGER %1$s_revision_ins AFTER INSERT ON %1$s REFERENCING NEW TABLE AS changed_rows
+                        FOR EACH STATEMENT EXECUTE FUNCTION bump_universe_revision()', t);
+        EXECUTE format('CREATE TRIGGER %1$s_revision_upd AFTER UPDATE ON %1$s REFERENCING NEW TABLE AS changed_rows
+                        FOR EACH STATEMENT EXECUTE FUNCTION bump_universe_revision()', t);
+        EXECUTE format('CREATE TRIGGER %1$s_revision_del AFTER DELETE ON %1$s REFERENCING OLD TABLE AS changed_rows
+                        FOR EACH STATEMENT EXECUTE FUNCTION bump_universe_revision()', t);
+    END LOOP;
+END;
+$$;
+
 -- Instantané public. Seules ces tables sont lues par /api/public/**.
--- Les relations, arbres et pistes y entreront avec leurs visualisations.
+-- Règle pour les lots suivants (arbres, chronologie, carte) : une relation ou un objet de configuration
+-- n'est public que s'il a été copié dans une table public_* lors d'une publication explicite, et une
+-- relation n'y figure que si ses deux extrémités sont publiées. public_entry.data n'est jamais renvoyé
+-- tel quel (il contient parentId/trackId) : seulement via une projection filtrée.
 CREATE TABLE public_entry (
     universe_id   TEXT        NOT NULL,
     id            TEXT        NOT NULL,

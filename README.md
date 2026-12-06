@@ -3,6 +3,12 @@
 Portail encyclopédique de worldbuilding pour l'univers de Terre Lointaine : fiches, arbres généalogiques,
 chronologies et carte, avec une administration réservée au propriétaire.
 
+> **Projet réalisé entièrement par un agent IA.** Ce dépôt est une expérimentation d'un processus de
+> développement « full IA » : le propriétaire rédige les spécifications, tranche les choix quand l'agent
+> les lui soumet et fait la recette. Le code, les choix d'architecture détaillés, les tests, les revues,
+> la CI et le déploiement sont produits par un agent IA (Claude, d'Anthropic). Ce code ne reflète donc
+> pas les pratiques personnelles du propriétaire du dépôt.
+
 ## Structure
 
 | Dossier | Contenu |
