@@ -17,8 +17,13 @@ updates:
     directories: ["/api", "/front"]
     schedule: { interval: weekly }
   - package-ecosystem: docker-compose
-    directory: /deploy
+    directories: ["/deploy", "/dev"]
     schedule: { interval: weekly }
+    ignore:
+      # Une version majeure de PostgreSQL impose dump et restauration de la base : décision manuelle.
+      # Changer alors aussi l'image de TestcontainersConfiguration.java.
+      - dependency-name: postgres
+        update-types: ["version-update:semver-major"]
   - package-ecosystem: github-actions
     directory: /
     schedule: { interval: weekly }
