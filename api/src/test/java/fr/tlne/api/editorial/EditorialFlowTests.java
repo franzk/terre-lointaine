@@ -1,0 +1,344 @@
+package fr.tlne.api.editorial;
+
+import static org.assertj.core.api.Assertions.assertThat;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
+
+import fr.tlne.api.TestcontainersConfiguration;
+import fr.tlne.api.auth.Browser;
+import fr.tlne.api.auth.LoginThrottle;
+import java.nio.charset.StandardCharsets;
+import java.util.UUID;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Test;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.boot.test.context.SpringBootTest;
+import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc;
+import org.springframework.context.annotation.Import;
+import org.springframework.core.io.ClassPathResource;
+import org.springframework.http.MediaType;
+import org.springframework.jdbc.core.JdbcTemplate;
+import org.springframework.mock.web.MockHttpServletResponse;
+import org.springframework.security.crypto.password.PasswordEncoder;
+import org.springframework.test.web.servlet.MockMvc;
+import tools.jackson.databind.JsonNode;
+import tools.jackson.databind.json.JsonMapper;
+import tools.jackson.databind.node.ArrayNode;
+import tools.jackson.databind.node.ObjectNode;
+
+@SpringBootTest(properties = "tl.setup-token=" + EditorialFlowTests.TOKEN)
+@AutoConfigureMockMvc
+@Import(TestcontainersConfiguration.class)
+class EditorialFlowTests {
+
+    static final String TOKEN = "jeton-de-test-suffisamment-long";
+    static final String PASSWORD = "un mot de passe solide";
+    static final String UNIVERSE = "terre-lointaine";
+    static final String BASE = "/api/admin/universes/" + UNIVERSE;
+
+    @Autowired MockMvc mvc;
+    @Autowired JdbcTemplate jdbc;
+    @Autowired LoginThrottle throttle;
+    @Autowired PasswordEncoder passwordEncoder;
+    @Autowired JsonMapper json;
+
+    Browser franz;
+
+    @BeforeEach
+    void installed() throws Exception {
+        jdbc.execute("DELETE FROM spring_session");
+        jdbc.execute("DELETE FROM known_device");
+        jdbc.execute("DELETE FROM universe");
+        jdbc.execute("DELETE FROM owner");
+        throttle.reset();
+        franz = new Browser(mvc, "203.0.113.1");
+        franz.perform(get("/api/auth/session"));
+        MockHttpServletResponse setup = postJson(franz, "/api/auth/setup",
+            "{\"token\":\"%s\",\"username\":\"franz\",\"password\":\"%s\"}".formatted(TOKEN, PASSWORD));
+        assertThat(setup.getStatus()).isEqualTo(200);
+        // La connexion renouvelle le jeton CSRF : le front le redemande, comme ici.
+        franz.perform(get("/api/auth/session"));
+    }
+
+    // --- Outils ---
+
+    private static MockHttpServletResponse postJson(Browser browser, String path, String body) throws Exception {
+        return browser.perform(post(path).contentType(MediaType.APPLICATION_JSON).content(body)).getResponse();
+    }
+
+    private static MockHttpServletResponse getPath(Browser browser, String path) throws Exception {
+        return browser.perform(get(path)).getResponse();
+    }
+
+    private JsonNode read(MockHttpServletResponse response) throws Exception {
+        return json.readTree(response.getContentAsString(StandardCharsets.UTF_8));
+    }
+
+    private ObjectNode example() throws Exception {
+        return (ObjectNode) json.readTree(new ClassPathResource("import/exemple.json").getInputStream());
+    }
+
+    private JsonNode preview(Browser browser, String body) throws Exception {
+        MockHttpServletResponse response = postJson(browser, BASE + "/import/preview", body);
+        assertThat(response.getStatus()).isEqualTo(200);
+        return read(response);
+    }
+
+    /** Aperçu puis confirmation, comme le front. */
+    private JsonNode importBatch(String body) throws Exception {
+        JsonNode report = preview(franz, body);
+        assertThat(report.get("errors").toString()).isEqualTo("[]");
+        MockHttpServletResponse applied = postJson(franz, BASE + "/import?revision=" + report.get("revision").asLong(), body);
+        assertThat(applied.getStatus()).isEqualTo(200);
+        return read(applied);
+    }
+
+    private static ObjectNode entry(ObjectNode batch, String id) {
+        for (JsonNode e : batch.get("entries")) if (e.get("id").asString().equals(id)) return (ObjectNode) e;
+        throw new IllegalArgumentException(id);
+    }
+
+    private Browser anonymous() {
+        return new Browser(mvc, "203.0.113.50");
+    }
+
+    // --- Import ---
+
+    @Test
+    void previewWritesNothingThenApplyCreatesEverything() throws Exception {
+        String body = example().toString();
+        JsonNode report = preview(franz, body);
+        assertThat(report.get("valid").asBoolean()).isTrue();
+        assertThat(report.get("applied").asBoolean()).isFalse();
+        assertThat(report.at("/entries/created").asInt()).isEqualTo(11);
+        assertThat(report.at("/types/created").asInt()).isEqualTo(1);
+        assertThat(report.at("/parentages/added").asInt()).isEqualTo(2);
+        assertThat(report.at("/unions/added").asInt()).isEqualTo(1);
+        assertThat(jdbc.queryForObject("SELECT count(*) FROM entry", Integer.class)).isZero();
+
+        JsonNode applied = postAndRead(body, report.get("revision").asLong());
+        assertThat(applied.get("applied").asBoolean()).isTrue();
+        assertThat(jdbc.queryForObject("SELECT count(*) FROM entry", Integer.class)).isEqualTo(11);
+        assertThat(jdbc.queryForObject("SELECT count(*) FROM family_tree_member", Integer.class)).isEqualTo(3);
+        assertThat(jdbc.queryForObject("SELECT count(*) FROM track", Integer.class)).isEqualTo(2);
+        // L'import ne publie rien.
+        assertThat(jdbc.queryForObject("SELECT count(*) FROM public_entry", Integer.class)).isZero();
+    }
+
+    private JsonNode postAndRead(String body, long revision) throws Exception {
+        MockHttpServletResponse response = postJson(franz, BASE + "/import?revision=" + revision, body);
+        assertThat(response.getStatus()).isEqualTo(200);
+        return read(response);
+    }
+
+    @Test
+    void reimportingTheSameBatchChangesNothing() throws Exception {
+        String body = example().toString();
+        importBatch(body);
+        long revision = jdbc.queryForObject("SELECT revision FROM universe", Long.class);
+
+        JsonNode again = importBatch(body);
+        assertThat(again.at("/entries/unchanged").asInt()).isEqualTo(11);
+        assertThat(again.at("/entries/created").asInt()).isZero();
+        assertThat(again.at("/parentages/existing").asInt()).isEqualTo(2);
+        assertThat(again.get("changes").size()).isZero();
+        assertThat(jdbc.queryForObject("SELECT revision FROM universe", Long.class)).isEqualTo(revision);
+        assertThat(jdbc.queryForObject("SELECT count(*) FROM parentage", Integer.class)).isEqualTo(2);
+    }
+
+    @Test
+    void exportReimportsIdentically() throws Exception {
+        importBatch(example().toString());
+        MockHttpServletResponse export = getPath(franz, BASE + "/export");
+        assertThat(export.getStatus()).isEqualTo(200);
+        assertThat(export.getHeader("Content-Disposition")).contains("attachment");
+        JsonNode report = preview(franz, export.getContentAsString(StandardCharsets.UTF_8));
+        assertThat(report.get("valid").asBoolean()).isTrue();
+        assertThat(report.at("/entries/unchanged").asInt()).isEqualTo(11);
+        assertThat(report.get("changes").size()).isZero();
+    }
+
+    @Test
+    void confirmationIsRefusedWhenTheStateChangedSincePreview() throws Exception {
+        ObjectNode batch = example();
+        JsonNode report = preview(franz, batch.toString());
+        importBatch(batch.toString());
+        MockHttpServletResponse stale = postJson(franz,
+            BASE + "/import?revision=" + report.get("revision").asLong(), batch.toString());
+        assertThat(stale.getStatus()).isEqualTo(409);
+    }
+
+    @Test
+    void unknownReferenceBlocksTheWholeBatch() throws Exception {
+        ObjectNode batch = example();
+        entry(batch, "lieu-b").put("bodyMarkdown", "Près de [[fiche:inconnue|Ailleurs]].");
+        JsonNode report = preview(franz, batch.toString());
+        assertThat(report.get("valid").asBoolean()).isFalse();
+        assertThat(report.get("errors").get(0).get("path").asString()).isEqualTo("$.entries[4].bodyMarkdown");
+        assertThat(report.get("errors").get(0).get("message").asString()).contains("inconnue");
+
+        MockHttpServletResponse applied = postJson(franz, BASE + "/import?revision=" + report.get("revision").asLong(),
+            batch.toString());
+        assertThat(applied.getStatus()).isEqualTo(422);
+        assertThat(jdbc.queryForObject("SELECT count(*) FROM entry", Integer.class)).isZero();
+    }
+
+    @Test
+    void cyclesAreRefused() throws Exception {
+        ObjectNode batch = example();
+        ArrayNode parentages = (ArrayNode) batch.get("parentages");
+        parentages.addObject().put("parentId", "personne-c").put("childId", "personne-a");
+        ((ObjectNode) entry(batch, "lieu-a").get("data")).put("parentId", "lieu-b");
+        JsonNode report = preview(franz, batch.toString());
+        assertThat(report.get("valid").asBoolean()).isFalse();
+        assertThat(report.get("errors").toString()).contains("Cycle de filiation").contains("Cycle de lieux");
+    }
+
+    @Test
+    void schemaErrorsCarryTheirJsonPath() throws Exception {
+        ObjectNode batch = example();
+        entry(batch, "personne-a").remove("title");
+        JsonNode report = preview(franz, batch.toString());
+        assertThat(report.get("valid").asBoolean()).isFalse();
+        assertThat(report.get("errors").toString()).contains("$.entries[0]");
+    }
+
+    @Test
+    void unreadableJsonIsReported() throws Exception {
+        JsonNode report = preview(franz, "{\"schemaVersion\": \"1.0\", \"schemaVersion\": \"1.0\"}");
+        assertThat(report.get("valid").asBoolean()).isFalse();
+        assertThat(report.get("errors").get(0).get("message").asString()).contains("JSON illisible");
+    }
+
+    @Test
+    void otherUniverseInTheBatchIsRefused() throws Exception {
+        ObjectNode batch = example();
+        batch.put("universeId", "univers-demo");
+        JsonNode report = preview(franz, batch.toString());
+        assertThat(report.get("valid").asBoolean()).isFalse();
+        assertThat(report.get("errors").get(0).get("path").asString()).isEqualTo("$.universeId");
+    }
+
+    @Test
+    void imageReferencesAreRefusedUntilMediaExist() throws Exception {
+        ObjectNode batch = example();
+        entry(batch, "personne-a").put("coverMediaId", "portrait");
+        entry(batch, "personne-b").put("bodyMarkdown", "![Portrait](media:portrait) <b>gras</b> [x](javascript:alert(1))");
+        JsonNode report = preview(franz, batch.toString());
+        assertThat(report.get("errorCount").asInt()).isEqualTo(4);
+    }
+
+    // --- Publication et site public ---
+
+    @Test
+    void draftsNeverReachThePublicApi() throws Exception {
+        importBatch(example().toString());
+        Browser visitor = anonymous();
+        assertThat(getPath(visitor, "/api/public/universes/" + UNIVERSE + "/entries/personne-a").getStatus()).isEqualTo(404);
+        JsonNode portal = read(getPath(visitor, "/api/public/universes/" + UNIVERSE));
+        assertThat(portal.get("types").size()).isEqualTo(5);
+        assertThat(portal.get("types").toString()).doesNotContain("artifact");
+        assertThat(getPath(visitor, "/api/public/universes/" + UNIVERSE + "/types/artifact").getStatus()).isEqualTo(404);
+        JsonNode characters = read(getPath(visitor, "/api/public/universes/" + UNIVERSE + "/types/character"));
+        assertThat(characters.get("entries").size()).isZero();
+    }
+
+    @Test
+    void publishingCopiesTheWorkingVersionAndHidesMentionsOfDrafts() throws Exception {
+        importBatch(example().toString());
+        assertThat(postJson(franz, BASE + "/entries/personne-a/publish", "").getStatus()).isEqualTo(200);
+
+        Browser visitor = anonymous();
+        JsonNode page = read(getPath(visitor, "/api/public/universes/" + UNIVERSE + "/entries/personne-a"));
+        assertThat(page.get("title").asString()).isEqualTo("Personne A");
+        assertThat(page.get("typeLabel").asString()).isEqualTo("Personnages");
+        // personne-c n'est pas publiée : libellé neutre, sans lien ni identifiant.
+        assertThat(page.get("html").asString()).contains("mention--hidden").doesNotContain("personne-c");
+        assertThat(page.at("/facts/birth/value").asLong()).isEqualTo(-30);
+
+        assertThat(postJson(franz, BASE + "/entries/personne-c/publish", "").getStatus()).isEqualTo(200);
+        page = read(getPath(visitor, "/api/public/universes/" + UNIVERSE + "/entries/personne-a"));
+        assertThat(page.get("html").asString()).contains("href=\"/fiches/personne-c\"");
+        JsonNode target = read(getPath(visitor, "/api/public/universes/" + UNIVERSE + "/entries/personne-c"));
+        assertThat(target.get("backlinks").get(0).get("id").asString()).isEqualTo("personne-a");
+    }
+
+    @Test
+    void workingChangesStayPrivateUntilRepublished() throws Exception {
+        ObjectNode batch = example();
+        importBatch(batch.toString());
+        JsonNode published = read(postJson(franz, BASE + "/publish-all", ""));
+        assertThat(published.get("published").asInt()).isEqualTo(11);
+
+        entry(batch, "principe-a").put("title", "Principe renommé");
+        JsonNode report = importBatch(batch.toString());
+        assertThat(report.at("/entries/updated").asInt()).isEqualTo(1);
+
+        Browser visitor = anonymous();
+        JsonNode page = read(getPath(visitor, "/api/public/universes/" + UNIVERSE + "/entries/principe-a"));
+        assertThat(page.get("title").asString()).isEqualTo("Principe A");
+        JsonNode list = read(getPath(franz, BASE + "/entries"));
+        assertThat(list.get("entries").toString()).contains("\"state\":\"MODIFIED\"");
+
+        // La mention de objet-a vers principe-a suit le titre publié courant, pas le libellé du texte.
+        assertThat(postJson(franz, BASE + "/entries/principe-a/publish", "").getStatus()).isEqualTo(200);
+        JsonNode object = read(getPath(visitor, "/api/public/universes/" + UNIVERSE + "/entries/objet-a"));
+        assertThat(object.get("html").asString()).contains("Principe renommé");
+
+        assertThat(postJson(franz, BASE + "/entries/principe-a/unpublish", "").getStatus()).isEqualTo(200);
+        assertThat(getPath(visitor, "/api/public/universes/" + UNIVERSE + "/entries/principe-a").getStatus()).isEqualTo(404);
+        object = read(getPath(visitor, "/api/public/universes/" + UNIVERSE + "/entries/objet-a"));
+        assertThat(object.get("html").asString()).doesNotContain("principe-a");
+    }
+
+    @Test
+    void customTypeAppearsOnceItHasPublishedEntries() throws Exception {
+        importBatch(example().toString());
+        assertThat(postJson(franz, BASE + "/entries/objet-a/publish", "").getStatus()).isEqualTo(200);
+        JsonNode portal = read(getPath(anonymous(), "/api/public/universes/" + UNIVERSE));
+        assertThat(portal.get("types").get(5).get("label").asString()).isEqualTo("Artefacts");
+        assertThat(portal.get("types").get(5).get("count").asInt()).isEqualTo(1);
+    }
+
+    // --- Accès ---
+
+    @Test
+    void adminRoutesNeedTheOwner() throws Exception {
+        Browser visitor = anonymous();
+        visitor.perform(get("/api/auth/session"));
+        assertThat(getPath(visitor, BASE + "/entries").getStatus()).isEqualTo(401);
+        assertThat(getPath(visitor, BASE + "/export").getStatus()).isEqualTo(401);
+        assertThat(postJson(visitor, BASE + "/import/preview", example().toString()).getStatus()).isEqualTo(401);
+    }
+
+    @Test
+    void anotherOwnerCannotReachThisUniverse() throws Exception {
+        importBatch(example().toString());
+        UUID otherId = UUID.randomUUID();
+        jdbc.update("INSERT INTO owner (id, username, password_hash) VALUES (?, 'autre', ?)",
+            otherId, passwordEncoder.encode(PASSWORD));
+        jdbc.update("INSERT INTO universe (id, owner_id, title) VALUES ('autre-univers', ?, 'Autre')", otherId);
+
+        Browser other = new Browser(mvc, "203.0.113.2");
+        other.perform(get("/api/auth/session"));
+        assertThat(postJson(other, "/api/auth/login", "{\"username\":\"autre\",\"password\":\"%s\"}".formatted(PASSWORD))
+            .getStatus()).isEqualTo(200);
+        other.perform(get("/api/auth/session"));
+
+        assertThat(read(getPath(other, "/api/admin/universes")).toString()).contains("autre-univers")
+            .doesNotContain(UNIVERSE);
+        assertThat(getPath(other, BASE + "/entries").getStatus()).isEqualTo(404);
+        assertThat(getPath(other, BASE + "/entries/personne-a").getStatus()).isEqualTo(404);
+        assertThat(getPath(other, BASE + "/export").getStatus()).isEqualTo(404);
+        assertThat(postJson(other, BASE + "/import/preview", example().toString()).getStatus()).isEqualTo(404);
+        assertThat(postJson(other, BASE + "/import?revision=1", example().toString()).getStatus()).isEqualTo(404);
+        assertThat(postJson(other, BASE + "/entries/personne-a/publish", "").getStatus()).isEqualTo(404);
+        assertThat(postJson(other, BASE + "/publish-all", "").getStatus()).isEqualTo(404);
+
+        // Un lot visant l'univers de Franz depuis le sien est refusé (pas de changement d'univers par l'import).
+        ObjectNode batch = example();
+        JsonNode report = read(postJson(other, "/api/admin/universes/autre-univers/import/preview", batch.toString()));
+        assertThat(report.get("valid").asBoolean()).isFalse();
+        assertThat(jdbc.queryForObject("SELECT count(*) FROM public_entry", Integer.class)).isZero();
+    }
+}

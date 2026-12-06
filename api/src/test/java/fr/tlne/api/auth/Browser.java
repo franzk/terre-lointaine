@@ -13,19 +13,19 @@ import org.springframework.test.web.servlet.request.MockHttpServletRequestBuilde
  * renvoie le cookie XSRF-TOKEN en en-tête X-XSRF-TOKEN sur les écritures.
  * Teste donc la vraie chaîne CSRF (pas le raccourci csrf() de spring-security-test).
  */
-final class Browser {
+public final class Browser {
 
     private final MockMvc mvc;
     private final String ip;
     final Map<String, Cookie> cookies = new LinkedHashMap<>();
     boolean sendCsrfHeader = true;
 
-    Browser(MockMvc mvc, String ip) {
+    public Browser(MockMvc mvc, String ip) {
         this.mvc = mvc;
         this.ip = ip;
     }
 
-    MvcResult perform(MockHttpServletRequestBuilder request) throws Exception {
+    public MvcResult perform(MockHttpServletRequestBuilder request) throws Exception {
         request.header("X-Real-IP", ip);
         if (!cookies.isEmpty()) request.cookie(cookies.values().toArray(Cookie[]::new));
         MvcResult result = mvc.perform(request.with(r -> {
@@ -44,7 +44,7 @@ final class Browser {
         return result;
     }
 
-    String cookie(String name) {
+    public String cookie(String name) {
         Cookie cookie = cookies.get(name);
         return cookie == null ? null : cookie.getValue();
     }
