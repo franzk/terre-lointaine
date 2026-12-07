@@ -71,5 +71,5 @@ Navigateur ── HTTPS ──> ka-proxy (TLS Let's Encrypt, VPS partagé)
 
 ## 7. Évolutions prévues
 
-Éditeur Tiptap pour la saisie manuelle, médias, arbres et cartes en SVG (d3-zoom, ELK), sauvegarde
+Livré : chronologie publique (ADR 0017). Prévu : éditeur Tiptap pour la saisie manuelle, médias, arbres et cartes en SVG (d3-zoom, ELK), sauvegarde
 complète en ZIP, ouverture du site au public.
