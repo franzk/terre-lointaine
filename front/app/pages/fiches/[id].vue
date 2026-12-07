@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import { entryPath, formatYear, typePath, type ContractDate } from '~/utils/editorial'
+import { timelinePath } from '~/utils/timeline'
 
 interface EntryPage {
   id: string
@@ -8,6 +9,7 @@ interface EntryPage {
   title: string
   html: string
   facts: Partial<Record<'birth' | 'death' | 'start' | 'end', ContractDate>>
+  timeline: { parentId: string | null } | null
   backlinks: { id: string; title: string; typeLabel: string }[]
 }
 
@@ -51,6 +53,14 @@ const facts = computed(() =>
         </div>
       </dl>
 
+      <NuxtLink
+        v-if="entry.timeline"
+        class="entry__timeline"
+        :to="{ path: timelinePath(entry.timeline.parentId), query: { e: entry.id } }"
+      >
+        {{ t('timeline.link') }} →
+      </NuxtLink>
+
       <!-- HTML produit et assaini par l'API (liste blanche OWASP). -->
       <!-- eslint-disable-next-line vue/no-v-html -->
       <article class="rich-text" v-html="entry.html" />
@@ -73,6 +83,12 @@ const facts = computed(() =>
   max-width: 44rem;
   margin: 0 auto;
   padding: var(--space-6) var(--space-4) var(--space-8);
+
+  &__timeline {
+    display: inline-block;
+    margin-bottom: var(--space-4);
+    font-size: var(--font-size-sm);
+  }
 
   &__back {
     color: var(--color-ink-muted);

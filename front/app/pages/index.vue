@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import { typePath } from '~/utils/editorial'
+import { timelinePath } from '~/utils/timeline'
 
 interface TypeTile {
   id: string
@@ -40,6 +41,7 @@ useSeoMeta({
         </NuxtLink>
       </li>
     </ul>
+    <NuxtLink class="portal__timeline" :to="timelinePath()">{{ t('timeline.link') }} →</NuxtLink>
   </main>
 </template>
 
@@ -54,6 +56,11 @@ useSeoMeta({
     font-size: var(--font-size-3xl);
     font-weight: 500;
     letter-spacing: -0.01em;
+  }
+
+  &__timeline {
+    display: inline-block;
+    margin-top: var(--space-6);
   }
 
   &__tagline {
