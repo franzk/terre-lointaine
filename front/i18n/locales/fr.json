@@ -120,5 +120,30 @@
       "end": "Fin"
     },
     "notFound": "Cette page n'existe pas ou n'est pas publiée."
+  },
+  "timeline": {
+    "title": "Chronologie",
+    "subTitle": "Chronologie : {title}",
+    "link": "Voir la chronologie",
+    "up": "Remonter",
+    "rootHint": "Années de l'univers. Les longues périodes sans événement sont raccourcies (≈). Pincez ou utilisez + et − pour zoomer.",
+    "unitHint": {
+      "year": "Temps compté en années depuis le début de « {title} ».",
+      "day": "Temps compté en jours depuis le début de « {title} ».",
+      "hour": "Temps compté en heures depuis le début de « {title} ».",
+      "minute": "Temps compté en minutes depuis le début de « {title} »."
+    },
+    "showList": "Liste",
+    "showChart": "Frise",
+    "empty": "Aucun événement publié pour l'instant.",
+    "undated": "Sans date",
+    "readEntry": "Lire la fiche",
+    "openSub": "Sous-chronologie",
+    "close": "Fermer",
+    "zoomIn": "Zoomer",
+    "zoomOut": "Dézoomer",
+    "zoomReset": "Recadrer",
+    "chartLabel": "Frise chronologique",
+    "defaultTrack": "Général"
   }
 }

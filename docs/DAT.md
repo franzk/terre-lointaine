@@ -48,6 +48,7 @@ Navigateur ── HTTPS ──> ka-proxy (TLS Let's Encrypt, VPS partagé)
 - Deux jeux de tables : état de travail (privé) et `public_*` (instantané publié, seul lu par `/api/public/**`).
 - Champs propres à chaque type de fiche en JSONB, selon le contrat JSON (`import.schema.json`).
 - Révision d'univers : chaque écriture de l'état de travail l'avance, ce qui périme les aperçus d'import.
+- Chronologie : pistes publiques dans `public_track`, copiées à la publication d'un événement qui les utilise (ADR 0017).
 
 ## 5. Sécurité
 

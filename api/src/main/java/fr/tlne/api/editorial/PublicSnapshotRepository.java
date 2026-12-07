@@ -101,6 +101,32 @@ public class PublicSnapshotRepository {
             (rs, i) -> new Backlink(rs.getString(1), rs.getString(2), rs.getString(3)), universeId, targetId);
     }
 
+    /** Événement publié d'une frise ; dataJson = data publiée (lue seulement via projection). */
+    public record TimelineRow(String id, String title, String excerpt, String dataJson, boolean hasChildren) {}
+
+    public record TrackRow(String id, String title) {}
+
+    /** Événements publiés dont le parent publié est parentId (null = frise principale). */
+    public List<TimelineRow> timelineEvents(String universeId, String parentId) {
+        return jdbc.query("""
+            SELECT e.id, e.title, e.excerpt, e.data::text, EXISTS (SELECT 1 FROM public_entry c
+                   WHERE c.universe_id = e.universe_id AND c.type_id = 'event' AND c.data ->> 'parentId' = e.id)
+            FROM public_entry e
+            WHERE e.universe_id = ? AND e.type_id = 'event' AND e.data ->> 'parentId' IS NOT DISTINCT FROM ?
+            ORDER BY lower(e.title), e.id""",
+            (rs, i) -> new TimelineRow(rs.getString(1), rs.getString(2), rs.getString(3), rs.getString(4), rs.getBoolean(5)),
+            universeId, parentId);
+    }
+
+    /** Pistes publiques d'une frise, dans leur ordre (puis titre, puis id). */
+    public List<TrackRow> timelineTracks(String universeId, String parentId) {
+        return jdbc.query("""
+            SELECT id, title FROM public_track
+            WHERE universe_id = ? AND parent_event_id IS NOT DISTINCT FROM ?
+            ORDER BY position, lower(title), id""",
+            (rs, i) -> new TrackRow(rs.getString(1), rs.getString(2)), universeId, parentId);
+    }
+
     // --- Publication ---
 
     /** Copie la version de travail (verrouillée) dans l'instantané ; vide si la fiche n'existe pas. */
@@ -124,6 +150,15 @@ public class PublicSnapshotRepository {
             SELECT universe_id, id, label FROM entry_type WHERE universe_id = ? AND id = ?
             ON CONFLICT (universe_id, id) DO UPDATE SET label = EXCLUDED.label
             """, universeId, typeId);
+        // La piste d'un événement est publiée avec lui (titre et ordre courants), jamais seule.
+        jdbc.update("""
+            INSERT INTO public_track (universe_id, id, title, parent_event_id, position)
+            SELECT t.universe_id, t.id, t.title, t.parent_event_id, t.position
+            FROM entry e JOIN track t ON t.universe_id = e.universe_id AND t.id = e.data ->> 'trackId'
+            WHERE e.universe_id = ? AND e.id = ? AND e.type_id = 'event'
+            ON CONFLICT (universe_id, id) DO UPDATE SET title = EXCLUDED.title,
+                parent_event_id = EXCLUDED.parent_event_id, position = EXCLUDED.position
+            """, universeId, entryId);
         jdbc.update("DELETE FROM public_mention WHERE universe_id = ? AND source_id = ?", universeId, entryId);
         List<Object[]> rows = mentionTargets.stream().map(t -> new Object[] {universeId, entryId, t}).toList();
         if (!rows.isEmpty()) {

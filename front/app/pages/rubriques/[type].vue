@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import { entryPath } from '~/utils/editorial'
+import { timelinePath } from '~/utils/timeline'
 
 interface TypePage {
   id: string
@@ -30,6 +31,9 @@ useSeoMeta({ title: () => page.value?.label ?? '' })
         <TypeEmblem class="list-page__emblem" :type-id="page.nativeType ? page.id : 'custom'" />
         <h1 class="list-page__title">{{ page.label }}</h1>
       </div>
+      <NuxtLink v-if="page.id === 'event'" class="list-page__timeline" :to="timelinePath()">
+        {{ t('timeline.link') }} →
+      </NuxtLink>
       <p v-if="!page.entries.length" class="list-page__empty">{{ t('public.emptyList') }}</p>
       <ul v-else class="cards">
         <li v-for="entry in page.entries" :key="entry.id" class="cards__item">
@@ -62,6 +66,11 @@ useSeoMeta({ title: () => page.value?.label ?? '' })
     margin: 0;
     font-size: var(--font-size-2xl);
     font-weight: 500;
+  }
+
+  &__timeline {
+    display: inline-block;
+    margin-top: var(--space-4);
   }
 
   &__empty {

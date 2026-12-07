@@ -14,4 +14,4 @@ Rendu SVG, navigation par d3-zoom, placement automatique des graphes par ELK.
 
 ## Conséquences
 
-Pas encore implémenté (lots suivants).
+Chronologie implémentée (voir ADR 0017) ; arbres et carte : lots suivants.

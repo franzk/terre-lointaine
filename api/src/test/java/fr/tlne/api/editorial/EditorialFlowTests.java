@@ -281,6 +281,34 @@ class EditorialFlowTests {
     }
 
     @Test
+    void timelineShowsOnlyPublishedEventsAndTheirTracks() throws Exception {
+        importBatch(example().toString());
+        Browser visitor = anonymous();
+        String timeline = "/api/public/universes/" + UNIVERSE + "/timeline";
+        assertThat(read(getPath(visitor, timeline)).get("events").size()).isZero();
+        assertThat(getPath(visitor, timeline + "/evenement-a").getStatus()).isEqualTo(404);
+
+        assertThat(postJson(franz, BASE + "/entries/evenement-a/publish", "").getStatus()).isEqualTo(200);
+        assertThat(postJson(franz, BASE + "/entries/evenement-b/publish", "").getStatus()).isEqualTo(200);
+        JsonNode root = read(getPath(visitor, timeline));
+        assertThat(root.get("unit").asString()).isEqualTo("year");
+        assertThat(root.at("/events/0/id").asString()).isEqualTo("evenement-a");
+        assertThat(root.at("/events/0/start/value").asLong()).isEqualTo(12);
+        assertThat(root.at("/events/0/hasChildren").asBoolean()).isTrue();
+
+        JsonNode sub = read(getPath(visitor, timeline + "/evenement-a"));
+        assertThat(sub.get("unit").asString()).isEqualTo("minute");
+        assertThat(sub.get("events").size()).isEqualTo(1);
+        assertThat(sub.at("/events/0/trackId").asString()).isEqualTo("piste-a");
+        // piste-b n'a aucun événement publié : ni elle ni evenement-c (brouillon) ne sortent.
+        assertThat(sub.get("tracks").toString()).contains("Action A").doesNotContain("Action B", "piste-b");
+        assertThat(sub.toString()).doesNotContain("evenement-c");
+        // Un personnage n'ouvre pas de frise.
+        assertThat(postJson(franz, BASE + "/entries/personne-a/publish", "").getStatus()).isEqualTo(200);
+        assertThat(getPath(visitor, timeline + "/personne-a").getStatus()).isEqualTo(404);
+    }
+
+    @Test
     void workingChangesStayPrivateUntilRepublished() throws Exception {
         ObjectNode batch = example();
         importBatch(batch.toString());

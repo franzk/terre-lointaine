@@ -22,5 +22,6 @@ Une décision par fichier, jamais réécrite : une décision remplacée passe au
 | [0014](0014-import-json.md) | Import JSON de masse | Franz |
 | [0015](0015-pas-de-mcp-vocal.md) | Pas de serveur MCP : allers-retours JSON | Franz |
 | [0016](0016-processus-full-ia.md) | Processus de développement « full IA » | Franz |
+| [0017](0017-frise-chronologique.md) | Frise chronologique : sens adaptatif, vides compressés, pistes publiées avec leurs événements | Franz |
 
 Modèle : copier un ADR existant, prendre le numéro suivant, remplir Contexte, Décision, Conséquences.
