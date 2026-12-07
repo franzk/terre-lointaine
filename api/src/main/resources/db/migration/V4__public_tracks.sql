@@ -13,3 +13,11 @@ CREATE TABLE public_track (
 -- Événements publiés d'une frise (parentId dans data).
 CREATE INDEX public_entry_event_parent_idx ON public_entry (universe_id, (data ->> 'parentId'))
     WHERE type_id = 'event';
+
+-- Unité de l'axe du parent (childUnit de travail) au moment où un sous-événement est publié : ses dates
+-- sont des décalages dans cette unité. Tant que l'unité publiée du parent diffère, il est masqué des frises.
+ALTER TABLE public_entry ADD COLUMN axis_unit TEXT;
+
+UPDATE public_entry c SET axis_unit = p.data ->> 'childUnit'
+FROM public_entry p
+WHERE p.universe_id = c.universe_id AND p.id = c.data ->> 'parentId';

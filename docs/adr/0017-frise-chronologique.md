@@ -20,7 +20,9 @@ univers sont très inégalement réparties (quelques dates très anciennes, beau
   `?e=`), position de zoom gardée en `sessionStorage` : le retour arrière retrouve le contexte.
 - Publication : une piste est copiée dans `public_track` quand on publie un événement qui l'utilise ;
   elle n'est montrée que si un événement publié de sa frise y est rattaché. Un événement n'apparaît
-  que dans la frise de son parent publié.
+  que dans la frise de son parent publié, et seulement si ses décalages sont dans l'unité publiée du
+  parent (`public_entry.axis_unit`) : après un changement d'unité, parent et enfants se republient
+  ensemble (« Tout publier »), sans conversion ni publication en cascade.
 - API : `GET /api/public/universes/{u}/timeline[/{événement}]`, projection filtrée (dates, piste, extrait),
   jamais `data` brut.
 

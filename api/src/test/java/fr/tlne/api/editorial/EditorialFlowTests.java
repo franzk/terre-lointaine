@@ -307,6 +307,22 @@ class EditorialFlowTests {
         assertThat(sub.get("upId").isNull()).isTrue();
         JsonNode child = read(getPath(visitor, "/api/public/universes/" + UNIVERSE + "/entries/evenement-b"));
         assertThat(child.at("/timeline/parentId").asString()).isEqualTo("evenement-a");
+        // Unité du parent changée (enfants mis à jour dans le même lot) mais seul le parent republié :
+        // l'enfant, exprimé dans l'ancienne unité, est masqué jusqu'à sa propre republication.
+        ObjectNode batch = example();
+        ((ObjectNode) entry(batch, "evenement-a").get("data")).put("childUnit", "hour");
+        ((ObjectNode) entry(batch, "evenement-b").get("data").get("end")).put("value", 16);
+        ((ObjectNode) entry(batch, "evenement-b").get("data").get("start")).put("value", 15);
+        ((ObjectNode) entry(batch, "evenement-c").get("data").get("start")).put("value", 15);
+        importBatch(batch.toString());
+        assertThat(postJson(franz, BASE + "/entries/evenement-a/publish", "").getStatus()).isEqualTo(200);
+        assertThat(read(getPath(visitor, timeline + "/evenement-a")).get("events").size()).isZero();
+        assertThat(read(getPath(visitor, "/api/public/universes/" + UNIVERSE + "/entries/evenement-b"))
+            .get("timeline").isNull()).isTrue();
+        assertThat(postJson(franz, BASE + "/entries/evenement-b/publish", "").getStatus()).isEqualTo(200);
+        sub = read(getPath(visitor, timeline + "/evenement-a"));
+        assertThat(sub.get("unit").asString()).isEqualTo("hour");
+        assertThat(sub.at("/events/0/end/value").asLong()).isEqualTo(16);
         // Dépublier le seul événement d'une piste la retire de l'instantané.
         assertThat(postJson(franz, BASE + "/entries/evenement-b/unpublish", "").getStatus()).isEqualTo(200);
         assertThat(jdbc.queryForObject("SELECT count(*) FROM public_track", Integer.class)).isZero();

@@ -172,6 +172,10 @@ onMounted(() => {
     size.height = entry.contentRect.height
   })
   observer.observe(svg.value)
+  // Première mesure tout de suite : la restauration recadre avec la vraie taille.
+  const box = svg.value.getBoundingClientRect()
+  size.width = box.width
+  size.height = box.height
   behavior = zoom<SVGSVGElement, unknown>()
     .scaleExtent([0.1, 40])
     .on('zoom', (event: { transform: ZoomTransform }) => onZoom(event.transform))
@@ -192,7 +196,13 @@ watch(
   () => props.storageKey,
   () => restoreOrReset(),
 )
-watch(crossLength, () => (crossOffset.value = clampCross(crossOffset.value)))
+watch([crossLength, () => size.width, () => size.height], () => {
+  const clamped = clampCross(crossOffset.value)
+  if (clamped !== crossOffset.value) {
+    crossOffset.value = clamped
+    save()
+  }
+})
 </script>
 
 <template>

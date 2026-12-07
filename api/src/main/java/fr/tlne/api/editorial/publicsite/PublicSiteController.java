@@ -86,7 +86,7 @@ public class PublicSiteController {
             .map(title -> new MentionTarget(FrontRoutes.publicEntry(id), title)));
         JsonNode data = json.readTree(entry.dataJson());
         return new EntryPage(entry.id(), entry.typeId(), entry.typeLabel(), entry.title(), html,
-            facts(entry.typeId(), data), timelinePlace(universeId, entry.typeId(), data),
+            facts(entry.typeId(), data), timelinePlace(universeId, entry.id(), entry.typeId(), data),
             snapshot.backlinks(universeId, entryId));
     }
 
@@ -111,13 +111,12 @@ public class PublicSiteController {
         if (date != null) facts.set(field, date);
     }
 
-    /** Daté et rattaché à la frise principale ou à un parent publié ; sinon absent des frises. */
-    private TimelinePlace timelinePlace(String universeId, String typeId, JsonNode data) {
-        if (!"event".equals(typeId) || PublicDates.date(data, "start") == null) return null;
+    /** Frise où figure un événement publié (daté ou dans la liste des non-datés), ou null. */
+    private TimelinePlace timelinePlace(String universeId, String entryId, String typeId, JsonNode data) {
+        if (!"event".equals(typeId)) return null;
         String parentId = PublicDates.text(data, "parentId");
         if (parentId == null) return new TimelinePlace(null);
-        return snapshot.entry(universeId, parentId).filter(p -> "event".equals(p.typeId()))
-            .map(p -> new TimelinePlace(p.id())).orElse(null);
+        return snapshot.inSubTimeline(universeId, entryId, parentId) ? new TimelinePlace(parentId) : null;
     }
 
     private static ResponseStatusException notFound() {

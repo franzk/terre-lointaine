@@ -106,16 +106,37 @@ public class PublicSnapshotRepository {
 
     public record TrackRow(String id, String title) {}
 
-    /** Événements publiés dont le parent publié est parentId (null = frise principale). */
+    /**
+     * Un sous-événement publié c est montré dans la frise de son parent publié p si ses décalages sont
+     * exprimés dans l'unité publiée de p (sinon il attend que parent et enfants soient republiés ensemble).
+     */
+    private static final String SAME_UNIT_SQL =
+        "COALESCE(%1$s.axis_unit, 'year') = COALESCE(%2$s.data ->> 'childUnit', 'year')";
+
+    /** Événements publiés de la frise de parentId (null = frise principale). */
     public List<TimelineRow> timelineEvents(String universeId, String parentId) {
+        String filter = parentId == null ? "e.data ->> 'parentId' IS NULL" : """
+            e.data ->> 'parentId' = ? AND EXISTS (SELECT 1 FROM public_entry p WHERE p.universe_id = e.universe_id
+                AND p.id = e.data ->> 'parentId' AND p.type_id = 'event' AND %s)""".formatted(SAME_UNIT_SQL.formatted("e", "p"));
+        Object[] args = parentId == null ? new Object[] {universeId} : new Object[] {universeId, parentId};
         return jdbc.query("""
             SELECT e.id, e.title, e.excerpt, e.data::text, EXISTS (SELECT 1 FROM public_entry c
-                   WHERE c.universe_id = e.universe_id AND c.type_id = 'event' AND c.data ->> 'parentId' = e.id)
+                   WHERE c.universe_id = e.universe_id AND c.type_id = 'event' AND c.data ->> 'parentId' = e.id
+                     AND %s)
             FROM public_entry e
-            WHERE e.universe_id = ? AND e.type_id = 'event' AND e.data ->> 'parentId' IS NOT DISTINCT FROM ?
-            ORDER BY lower(e.title), e.id""",
-            (rs, i) -> new TimelineRow(rs.getString(1), rs.getString(2), rs.getString(3), rs.getString(4), rs.getBoolean(5)),
-            universeId, parentId);
+            WHERE e.universe_id = ? AND e.type_id = 'event' AND %s
+            ORDER BY lower(e.title), e.id""".formatted(SAME_UNIT_SQL.formatted("c", "e"), filter),
+            (rs, i) -> new TimelineRow(rs.getString(1), rs.getString(2), rs.getString(3), rs.getString(4),
+                rs.getBoolean(5)), args);
+    }
+
+    /** Vrai si l'événement publié childId figure dans la frise de son parent publié parentId. */
+    public boolean inSubTimeline(String universeId, String childId, String parentId) {
+        return Boolean.TRUE.equals(jdbc.queryForObject("""
+            SELECT EXISTS (SELECT 1 FROM public_entry c JOIN public_entry p ON p.universe_id = c.universe_id
+                AND p.id = c.data ->> 'parentId' AND p.type_id = 'event'
+                WHERE c.universe_id = ? AND c.id = ? AND p.id = ? AND %s)""".formatted(SAME_UNIT_SQL.formatted("c", "p")),
+            Boolean.class, universeId, childId, parentId));
     }
 
     /** Pistes publiques d'une frise, dans leur ordre (puis titre, puis id). */
@@ -159,6 +180,10 @@ public class PublicSnapshotRepository {
             ON CONFLICT (universe_id, id) DO UPDATE SET title = EXCLUDED.title,
                 parent_event_id = EXCLUDED.parent_event_id, position = EXCLUDED.position
             """, universeId, entryId);
+        jdbc.update("""
+            UPDATE public_entry pe SET axis_unit = (SELECT p.data ->> 'childUnit' FROM entry p
+                WHERE p.universe_id = pe.universe_id AND p.id = pe.data ->> 'parentId')
+            WHERE pe.universe_id = ? AND pe.id = ?""", universeId, entryId);
         purgeUnusedTracks(universeId);
         jdbc.update("DELETE FROM public_mention WHERE universe_id = ? AND source_id = ?", universeId, entryId);
         List<Object[]> rows = mentionTargets.stream().map(t -> new Object[] {universeId, entryId, t}).toList();
@@ -181,17 +206,4 @@ public class PublicSnapshotRepository {
             """, universeId);
     }
 
-    /** Unité publiée de l'axe des enfants d'un événement (vide s'il n'est pas publié). */
-    public Optional<String> publishedChildUnit(String universeId, String eventId) {
-        return jdbc.queryForList("""
-            SELECT data ->> 'childUnit' FROM public_entry WHERE universe_id = ? AND id = ? AND type_id = 'event'""",
-            String.class, universeId, eventId).stream().findFirst();
-    }
-
-    /** Enfants publiés d'un événement. */
-    public List<String> publishedChildren(String universeId, String eventId) {
-        return jdbc.queryForList("""
-            SELECT id FROM public_entry WHERE universe_id = ? AND type_id = 'event' AND data ->> 'parentId' = ?
-            ORDER BY id""", String.class, universeId, eventId);
-    }
 }
