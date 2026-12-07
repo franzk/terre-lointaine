@@ -1,5 +1,5 @@
 /** Mise en page des frises : échelle à vides compressés, pistes et sous-colonnes, formats d'unités. */
-import type { ContractDate } from '~/utils/editorial'
+import { formatYear, type ContractDate } from './editorial'
 
 export type TimelineUnit = 'year' | 'day' | 'hour' | 'minute'
 
@@ -101,7 +101,7 @@ export interface Lane {
 
 /**
  * Place les événements dans leur piste ; dans une piste, répartit en sous-colonnes ceux dont
- * l'emprise (durée ou étiquette) se chevauche. labelExtent : place prise par l'étiquette sur l'axe.
+ * l'emprise (durée puis étiquette) se chevauche. labelExtent : place réservée après la fin sur l'axe.
  */
 export function placeEvents(
   timeline: Timeline,
@@ -127,7 +127,8 @@ export function placeEvents(
     const lane = laneOf.get(event.trackId && known.has(event.trackId) ? event.trackId : null) ?? 0
     const from = at(event.start.value)
     const to = event.end ? at(event.end.value) : from
-    const reach = Math.max(to, from + labelExtent(event))
+    // L'étiquette suit la fin de l'événement (horizontal) ou son début (vertical) : on réserve après la fin.
+    const reach = to + labelExtent(event)
     const ends = columnEnds[lane]!
     let column = ends.findIndex((end) => end <= from)
     if (column < 0) column = ends.length
@@ -138,31 +139,28 @@ export function placeEvents(
   return { lanes, placed }
 }
 
-/** Valeur d'axe lisible : années signées pour la frise principale, décalages pour une sous-frise. */
+/** Valeur d'axe lisible : années signées pour la frise principale, décalages (≥ 0) pour une sous-frise. */
 export function formatAxisValue(value: number, unit: TimelineUnit, root: boolean): string {
-  const minus = value < 0 ? '−' : ''
-  const abs = Math.abs(value)
-  if (root) return `${minus}${abs}`
+  if (root) return value < 0 ? `−${Math.abs(value)}` : `${value}`
   switch (unit) {
-    case 'minute': {
-      if (abs < 60) return `${minus}${abs} min`
-      const m = abs % 60
-      return `${minus}${Math.floor(abs / 60)} h ${String(m).padStart(2, '0')}`
-    }
+    case 'minute':
+      return value < 60
+        ? `${value} min`
+        : `${Math.floor(value / 60)} h ${String(value % 60).padStart(2, '0')}`
     case 'hour':
-      return `${minus}${abs} h`
+      return `${value} h`
     case 'day':
-      return `${minus}J+${abs}`
+      return `J+${value}`
     default:
-      return `${minus}+${abs} an${abs > 1 ? 's' : ''}`
+      return `+${value} an${value > 1 ? 's' : ''}`
   }
 }
 
-/** Date d'un événement : étiquette de l'auteur si fournie, approximation visible. */
+/** Date d'un événement, même convention que les fiches (« vers », étiquette de l'auteur). */
 export function formatTimelineDate(date: ContractDate, unit: TimelineUnit, root: boolean): string {
-  if (date.label) return date.approximate ? `≈ ${date.label}` : date.label
+  if (root || date.label) return formatYear(date)
   const text = formatAxisValue(date.value, unit, root)
-  return date.approximate ? `≈ ${text}` : text
+  return date.approximate ? `vers ${text}` : text
 }
 
 /** Ordre chronologique (vue liste). */

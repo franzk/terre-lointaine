@@ -37,9 +37,15 @@ public class PublicSiteController {
 
     public record TypePage(String id, String label, boolean nativeType, List<EntryCard> entries) {}
 
-    /** facts : dates publiques utiles (naissance, décès, début, fin), au format du contrat. */
+    /**
+     * facts : dates publiques utiles (naissance, décès, début, fin), au format du contrat.
+     * timeline : place d'un événement dans les frises publiques (null s'il n'y figure pas).
+     */
     public record EntryPage(String id, String typeId, String typeLabel, String title, String html,
-                            JsonNode facts, List<Backlink> backlinks) {}
+                            JsonNode facts, TimelinePlace timeline, List<Backlink> backlinks) {}
+
+    /** parentId : événement publié dont la sous-frise le contient, null pour la frise principale. */
+    public record TimelinePlace(String parentId) {}
 
     private static final Comparator<TypeTile> PORTAL_ORDER = Comparator
         .comparing((TypeTile t) -> !t.nativeType())
@@ -78,13 +84,15 @@ public class PublicSiteController {
         Map<String, String> titles = snapshot.mentionedTitles(universeId, entryId);
         String html = EditorialMarkdown.toHtml(entry.bodyMarkdown(), id -> Optional.ofNullable(titles.get(id))
             .map(title -> new MentionTarget(FrontRoutes.publicEntry(id), title)));
+        JsonNode data = json.readTree(entry.dataJson());
         return new EntryPage(entry.id(), entry.typeId(), entry.typeLabel(), entry.title(), html,
-            facts(entry.typeId(), json.readTree(entry.dataJson())), snapshot.backlinks(universeId, entryId));
+            facts(entry.typeId(), data), timelinePlace(universeId, entry.typeId(), data),
+            snapshot.backlinks(universeId, entryId));
     }
 
     /**
      * Seules des dates sont exposées : jamais d'identifiant de parent ou de piste, qui pourrait désigner
-     * une fiche non publiée. Les dates des sous-frises (décalages relatifs) attendront la chronologie.
+     * une fiche non publiée. Les dates d'un sous-événement (décalages relatifs) se lisent dans sa frise.
      */
     private JsonNode facts(String typeId, JsonNode data) {
         ObjectNode facts = json.createObjectNode();
@@ -99,8 +107,17 @@ public class PublicSiteController {
     }
 
     private static void copyDate(JsonNode data, ObjectNode facts, String field) {
-        JsonNode date = data.get(field);
-        if (date != null && !date.isNull()) facts.set(field, date);
+        ObjectNode date = PublicDates.date(data, field);
+        if (date != null) facts.set(field, date);
+    }
+
+    /** Daté et rattaché à la frise principale ou à un parent publié ; sinon absent des frises. */
+    private TimelinePlace timelinePlace(String universeId, String typeId, JsonNode data) {
+        if (!"event".equals(typeId) || PublicDates.date(data, "start") == null) return null;
+        String parentId = PublicDates.text(data, "parentId");
+        if (parentId == null) return new TimelinePlace(null);
+        return snapshot.entry(universeId, parentId).filter(p -> "event".equals(p.typeId()))
+            .map(p -> new TimelinePlace(p.id())).orElse(null);
     }
 
     private static ResponseStatusException notFound() {

@@ -58,10 +58,9 @@ public class PublicTimelineController {
         PublicEntry parent = snapshot.entry(universeId, eventId)
             .filter(e -> "event".equals(e.typeId())).orElseThrow(PublicTimelineController::notFound);
         JsonNode data = json.readTree(parent.dataJson());
-        String unit = text(data, "childUnit");
-        if (unit == null) unit = "year";
+        String unit = PublicDates.childUnit(data);
         // Remonter : seulement vers un grand-parent publié (sinon vers la frise principale).
-        String upId = text(data, "parentId");
+        String upId = PublicDates.text(data, "parentId");
         if (upId != null && snapshot.entry(universeId, upId).filter(e -> "event".equals(e.typeId())).isEmpty()) {
             upId = null;
         }
@@ -78,35 +77,19 @@ public class PublicTimelineController {
         Set<String> usedTracks = new HashSet<>();
         for (TimelineRow row : rows) {
             JsonNode data = json.readTree(row.dataJson());
-            JsonNode start = date(data, "start");
+            JsonNode start = PublicDates.date(data, "start");
             if (start == null) {
                 undated.add(new Undated(row.id(), row.title(), row.excerpt(), row.hasChildren()));
                 continue;
             }
-            String trackId = text(data, "trackId");
+            String trackId = PublicDates.text(data, "trackId");
             if (trackId != null && !trackIds.contains(trackId)) trackId = null;
             if (trackId != null) usedTracks.add(trackId);
-            events.add(new Event(row.id(), row.title(), row.excerpt(), start, date(data, "end"), trackId, row.hasChildren()));
+            events.add(new Event(row.id(), row.title(), row.excerpt(), start, PublicDates.date(data, "end"), trackId, row.hasChildren()));
         }
         List<Track> tracks = publicTracks.stream()
             .filter(t -> usedTracks.contains(t.id())).map(t -> new Track(t.id(), t.title())).toList();
         return new Timeline(parentId, parentTitle, upId, unit, tracks, events, undated);
-    }
-
-    /** Seuls value, approximate et label sortent d'une date. */
-    private JsonNode date(JsonNode data, String field) {
-        JsonNode date = data.get(field);
-        if (date == null || !date.isObject() || !date.path("value").isIntegralNumber()) return null;
-        var out = json.createObjectNode();
-        out.put("value", date.get("value").asLong());
-        out.put("approximate", date.path("approximate").asBoolean(false));
-        if (date.path("label").isString()) out.put("label", date.get("label").asString());
-        return out;
-    }
-
-    private static String text(JsonNode data, String field) {
-        JsonNode node = data.get(field);
-        return node == null || !node.isString() ? null : node.asString();
     }
 
     private static ResponseStatusException notFound() {

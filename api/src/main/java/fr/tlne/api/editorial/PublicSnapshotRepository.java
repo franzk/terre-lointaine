@@ -159,6 +159,7 @@ public class PublicSnapshotRepository {
             ON CONFLICT (universe_id, id) DO UPDATE SET title = EXCLUDED.title,
                 parent_event_id = EXCLUDED.parent_event_id, position = EXCLUDED.position
             """, universeId, entryId);
+        purgeUnusedTracks(universeId);
         jdbc.update("DELETE FROM public_mention WHERE universe_id = ? AND source_id = ?", universeId, entryId);
         List<Object[]> rows = mentionTargets.stream().map(t -> new Object[] {universeId, entryId, t}).toList();
         if (!rows.isEmpty()) {
@@ -169,5 +170,28 @@ public class PublicSnapshotRepository {
     /** Retire une fiche de l'instantané (ses mentions publiées partent avec elle). */
     public void unpublishEntry(String universeId, String entryId) {
         jdbc.update("DELETE FROM public_entry WHERE universe_id = ? AND id = ?", universeId, entryId);
+        purgeUnusedTracks(universeId);
+    }
+
+    /** public_* = ce qui est publié : une piste qu'aucun événement publié n'utilise plus en sort. */
+    private void purgeUnusedTracks(String universeId) {
+        jdbc.update("""
+            DELETE FROM public_track pt WHERE pt.universe_id = ? AND NOT EXISTS (SELECT 1 FROM public_entry e
+                WHERE e.universe_id = pt.universe_id AND e.type_id = 'event' AND e.data ->> 'trackId' = pt.id)
+            """, universeId);
+    }
+
+    /** Unité publiée de l'axe des enfants d'un événement (vide s'il n'est pas publié). */
+    public Optional<String> publishedChildUnit(String universeId, String eventId) {
+        return jdbc.queryForList("""
+            SELECT data ->> 'childUnit' FROM public_entry WHERE universe_id = ? AND id = ? AND type_id = 'event'""",
+            String.class, universeId, eventId).stream().findFirst();
+    }
+
+    /** Enfants publiés d'un événement. */
+    public List<String> publishedChildren(String universeId, String eventId) {
+        return jdbc.queryForList("""
+            SELECT id FROM public_entry WHERE universe_id = ? AND type_id = 'event' AND data ->> 'parentId' = ?
+            ORDER BY id""", String.class, universeId, eventId);
     }
 }

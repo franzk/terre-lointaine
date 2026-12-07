@@ -9,6 +9,7 @@ interface EntryPage {
   title: string
   html: string
   facts: Partial<Record<'birth' | 'death' | 'start' | 'end', ContractDate>>
+  timeline: { parentId: string | null } | null
   backlinks: { id: string; title: string; typeLabel: string }[]
 }
 
@@ -52,7 +53,11 @@ const facts = computed(() =>
         </div>
       </dl>
 
-      <NuxtLink v-if="entry.typeId === 'event'" class="entry__timeline" :to="timelinePath()">
+      <NuxtLink
+        v-if="entry.timeline"
+        class="entry__timeline"
+        :to="{ path: timelinePath(entry.timeline.parentId), query: { e: entry.id } }"
+      >
         {{ t('timeline.link') }} →
       </NuxtLink>
 

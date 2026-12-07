@@ -42,9 +42,14 @@ const scale = computed(() =>
 )
 const labelExtent = (e: TimelineEvent) =>
   props.horizontal ? Math.min(e.title.length * 7 + 18, 200) : 24
-const layout = computed(() =>
-  placeEvents(props.timeline, (v) => scale.value.at(v) * k.value, labelExtent),
-)
+/** Colonnes recalculées par paliers de zoom (×2) seulement : rien ne saute pendant un pincement. */
+const layoutK = computed(() => 2 ** Math.floor(Math.log2(k.value)))
+const layout = computed(() => {
+  const kk = layoutK.value
+  const { lanes, placed } = placeEvents(props.timeline, (v) => scale.value.at(v) * kk, labelExtent)
+  const ratio = k.value / kk
+  return { lanes, placed: placed.map((p) => ({ ...p, from: p.from * ratio, to: p.to * ratio })) }
+})
 
 /** Début de chaque piste sur l'axe transverse (avant déplacement). */
 const laneStarts = computed(() => {
@@ -61,7 +66,8 @@ const crossLength = computed(() => {
 })
 
 /** Coordonnées écran : t = position sur l'axe du temps (zoom compris), c = position transverse. */
-const timePos = (t: number) => AXIS.value + HEAD.value + PAD + t + timeOffset.value
+const ORIGIN = computed(() => AXIS.value + HEAD.value + PAD)
+const timePos = (t: number) => ORIGIN.value + t + timeOffset.value
 const crossPos = (c: number) =>
   (props.horizontal ? HEAD.value + AXIS.value : AXIS.value) + 8 + c + crossOffset.value
 const point = (t: number, c: number) =>
@@ -108,15 +114,13 @@ function onZoom(transform: ZoomTransform) {
   // Pincer n'étire que le temps : la translation transverse ne suit que les glissements.
   if (transform.k === last.k) crossOffset.value = clampCross(crossOffset.value + cross - lastCross)
   k.value = transform.k
-  timeOffset.value = time
+  // d3-zoom garde fixe (ORIGIN + pos) * k + x sous le doigt : on retranche l'origine, fixe à l'écran.
+  timeOffset.value = time + ORIGIN.value * (transform.k - 1)
   last = transform
   save()
 }
 function clampCross(value: number) {
-  const visible =
-    (props.horizontal ? size.height : size.width) -
-    (props.horizontal ? AXIS.value : AXIS.value) -
-    16
+  const visible = (props.horizontal ? size.height - HEAD.value : size.width) - AXIS.value - 16
   const min = Math.min(0, visible - crossLength.value)
   return Math.max(min, Math.min(0, value))
 }
@@ -142,10 +146,11 @@ function restore(): { k: number; t: number; c: number } | null {
 
 function apply(kk: number, time: number, cross: number) {
   if (!svg.value || !behavior) return
-  crossOffset.value = cross
+  crossOffset.value = clampCross(cross)
+  const x = time - ORIGIN.value * (kk - 1)
   const transform = props.horizontal
-    ? zoomIdentity.translate(time, 0).scale(kk)
-    : zoomIdentity.translate(0, time).scale(kk)
+    ? zoomIdentity.translate(x, 0).scale(kk)
+    : zoomIdentity.translate(0, x).scale(kk)
   last = transform
   select(svg.value).call(behavior.transform, transform)
 }
@@ -171,17 +176,23 @@ onMounted(() => {
     .scaleExtent([0.1, 40])
     .on('zoom', (event: { transform: ZoomTransform }) => onZoom(event.transform))
   select(svg.value).call(behavior).on('dblclick.zoom', null)
+  restoreOrReset()
+})
+function restoreOrReset() {
   const saved = restore()
   if (saved) apply(saved.k, saved.t, saved.c)
-})
+  else reset()
+}
 onBeforeUnmount(() => {
   observer?.disconnect()
   if (svg.value) select(svg.value).on('.zoom', null)
 })
+// storageKey dépend du sens : on retrouve la position mémorisée pour ce sens.
 watch(
-  () => props.horizontal,
-  () => reset(),
+  () => props.storageKey,
+  () => restoreOrReset(),
 )
+watch(crossLength, () => (crossOffset.value = clampCross(crossOffset.value)))
 </script>
 
 <template>

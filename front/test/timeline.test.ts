@@ -65,12 +65,37 @@ describe('placeEvents', () => {
   })
 })
 
+describe('placeEvents, période', () => {
+  it('réserve la place de l’étiquette après la fin d’une période', () => {
+    const timeline: Timeline = {
+      parentId: null,
+      parentTitle: null,
+      upId: null,
+      unit: 'year',
+      tracks: [],
+      events: [event('p', 0, 10), event('q', 12)],
+      undated: [],
+    }
+    const { placed } = placeEvents(
+      timeline,
+      (v) => v,
+      () => 5,
+    )
+    expect(placed.find((p) => p.event.id === 'q')!.column).toBe(1)
+  })
+})
+
 describe('formats', () => {
   it('affiche minutes, années signées et approximation', () => {
     expect(formatAxisValue(65, 'minute', false)).toBe('1 h 05')
     expect(formatAxisValue(15, 'minute', false)).toBe('15 min')
     expect(formatAxisValue(-300, 'year', true)).toBe('−300')
-    expect(formatTimelineDate({ value: 120, approximate: true }, 'year', true)).toBe('≈ 120')
+    expect(formatTimelineDate({ value: 120, approximate: true }, 'year', true)).toBe('vers 120')
+    expect(formatTimelineDate({ value: 15, approximate: true }, 'minute', false)).toBe(
+      'vers 15 min',
+    )
+    expect(formatAxisValue(3, 'day', false)).toBe('J+3')
+    expect(formatAxisValue(2, 'year', false)).toBe('+2 ans')
     expect(formatTimelineDate({ value: 1, approximate: false, label: 'Aube' }, 'year', true)).toBe(
       'Aube',
     )

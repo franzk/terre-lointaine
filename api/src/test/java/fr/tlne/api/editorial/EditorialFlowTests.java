@@ -303,6 +303,14 @@ class EditorialFlowTests {
         // piste-b n'a aucun événement publié : ni elle ni evenement-c (brouillon) ne sortent.
         assertThat(sub.get("tracks").toString()).contains("Action A").doesNotContain("Action B", "piste-b");
         assertThat(sub.toString()).doesNotContain("evenement-c");
+        assertThat(sub.at("/events/0/end/value").asLong()).isEqualTo(45);
+        assertThat(sub.get("upId").isNull()).isTrue();
+        JsonNode child = read(getPath(visitor, "/api/public/universes/" + UNIVERSE + "/entries/evenement-b"));
+        assertThat(child.at("/timeline/parentId").asString()).isEqualTo("evenement-a");
+        // Dépublier le seul événement d'une piste la retire de l'instantané.
+        assertThat(postJson(franz, BASE + "/entries/evenement-b/unpublish", "").getStatus()).isEqualTo(200);
+        assertThat(jdbc.queryForObject("SELECT count(*) FROM public_track", Integer.class)).isZero();
+        assertThat(read(getPath(visitor, timeline + "/evenement-a")).get("tracks").size()).isZero();
         // Un personnage n'ouvre pas de frise.
         assertThat(postJson(franz, BASE + "/entries/personne-a/publish", "").getStatus()).isEqualTo(200);
         assertThat(getPath(visitor, timeline + "/personne-a").getStatus()).isEqualTo(404);
