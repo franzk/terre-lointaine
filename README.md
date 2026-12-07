@@ -8,6 +8,9 @@ chronologies et carte, avec une administration réservée au propriétaire.
 > les lui soumet et fait la recette. Le code, les choix d'architecture détaillés, les tests, les revues,
 > la CI et le déploiement sont produits par un agent IA (Claude, d'Anthropic). Ce code ne reflète donc
 > pas les pratiques personnelles du propriétaire du dépôt.
+>
+> Architecture et décisions : [docs/DAT.md](docs/DAT.md) et [docs/adr](docs/adr/README.md), avec pour
+> chaque décision qui l'a tranchée (le propriétaire ou l'agent).
 
 ## Structure
 
@@ -45,7 +48,7 @@ cd front && npm run lint && npm run typecheck && npm test
 
 ## Déploiement
 
-Manuel, via le workflow GitHub **Build & Deploy**. Mise en place du serveur : [deploy/SETUP.md](deploy/SETUP.md).
+Automatique à chaque fusion sur `main` (workflow GitHub **Build & Deploy**, relançable à la main). Mise en place du serveur : [deploy/SETUP.md](deploy/SETUP.md).
 
 ## Principes
 
