@@ -33,7 +33,10 @@ Navigateur ── HTTPS ──> ka-proxy (TLS Let's Encrypt, VPS partagé)
 - `config` : `SecurityConfig` (`/api/admin/**` exige le rôle OWNER, CSRF), `SessionConfig` (cookie `TL_SESSION`).
 - `universe` : `UniverseAccess`, point d'accès unique qui vérifie que l'univers appartient au propriétaire.
 - `editorial` : état de travail, `publication` (copie vers l'instantané public), `publicsite` (lecture
-  publique), `exchange` (import JSON validé par JSON Schema, export JSON), `markdown` (rendu assaini).
+  publique), `exchange` (import JSON validé par JSON Schema, export JSON), `markdown` (rendu assaini),
+  `story` (administration des récits et des chronologies des événements, ADR 0018). Bornes et temps du
+  contrat : `ContractLimits`, `ContractTime`.
+- `common` : réponses partagées, dont `AdminErrorHandler` (saisie refusée = 422 `{ "message": … }`).
 
 ### Front (`front/`)
 
@@ -46,9 +49,11 @@ Navigateur ── HTTPS ──> ka-proxy (TLS Let's Encrypt, VPS partagé)
 - Schéma géré par Flyway uniquement (`api/src/main/resources/db/migration`), validé par Hibernate au démarrage.
 - Toutes les tables éditoriales sont clées par univers et filtrées par propriétaire.
 - Deux jeux de tables : état de travail (privé) et `public_*` (instantané publié, seul lu par `/api/public/**`).
-- Champs propres à chaque type de fiche en JSONB, selon le contrat JSON (`import.schema.json`).
+- Champs propres à chaque type de fiche en JSONB, selon le contrat JSON (`docs/contrat/`, schéma `import.schema.json`).
 - Révision d'univers : chaque écriture de l'état de travail l'avance, ce qui périme les aperçus d'import.
 - Chronologie : pistes publiques dans `public_track`, copiées à la publication d'un événement qui les utilise (ADR 0017).
+- Récits : table `story` ; rattachement dans `data` des événements racines (`storyIds`, `inMainTimeline`) ; `public_story` publiée avec ses événements puis sur action explicite. Dates absolues en jours entiers, année de 365 jours (ADR 0018).
+- Contrat JSON : version 1.1 (1.0 acceptée et convertie), documenté dans `docs/contrat/`.
 
 ## 5. Sécurité
 
@@ -71,5 +76,5 @@ Navigateur ── HTTPS ──> ka-proxy (TLS Let's Encrypt, VPS partagé)
 
 ## 7. Évolutions prévues
 
-Livré : chronologie publique (ADR 0017). Prévu : éditeur Tiptap pour la saisie manuelle, médias, arbres et cartes en SVG (d3-zoom, ELK), sauvegarde
+Livré : chronologie publique (ADR 0017), récits et chronologie par récit (ADR 0018). Prévu : éditeur Tiptap pour la saisie manuelle, médias, arbres et cartes en SVG (d3-zoom, ELK), sauvegarde
 complète en ZIP, ouverture du site au public.

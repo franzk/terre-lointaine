@@ -41,7 +41,7 @@ public class ExportController {
         EditorialState state = repository.load(universeId);
 
         ObjectNode root = json.createObjectNode();
-        root.put("schemaVersion", "1.0");
+        root.put("schemaVersion", "1.1");
         root.put("universeId", universeId);
         ArrayNode types = root.putArray("types");
         state.customTypes.values().forEach(t -> types.addObject().put("id", t.id()).put("label", t.label()));
@@ -68,6 +68,9 @@ public class ExportController {
         ArrayNode tracks = root.putArray("tracks");
         state.tracks.values().forEach(t -> tracks.addObject()
             .put("id", t.id()).put("title", t.title()).put("parentEventId", t.parentEventId()).put("order", t.order()));
+        ArrayNode stories = root.putArray("stories");
+        state.stories.values().forEach(s -> stories.addObject().put("id", s.id()).put("title", s.title())
+            .put("summary", s.summary()).put("entryId", s.entryId()).put("order", s.order()));
 
         return ResponseEntity.ok()
             .contentType(MediaType.APPLICATION_JSON)

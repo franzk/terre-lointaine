@@ -56,6 +56,7 @@ public class ImportService {
             repository.upsertTypes(universeId, plan.types());
             repository.upsertEntries(universeId, plan.entries());
             repository.upsertTracks(universeId, plan.tracks());
+            repository.upsertStories(universeId, plan.stories());
             repository.upsertTrees(universeId, plan.trees());
             repository.addParentages(universeId, plan.parentages());
             repository.addUnions(universeId, plan.unions());

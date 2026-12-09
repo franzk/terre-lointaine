@@ -14,6 +14,7 @@ public record ImportReport(
         Counts entries,
         Counts trees,
         Counts tracks,
+        Counts stories,
         RelationCounts parentages,
         RelationCounts unions,
         List<Change> changes,
@@ -39,12 +40,12 @@ public record ImportReport(
 
     /** Le même rapport, une fois le lot enregistré (révision après écriture). */
     ImportReport asApplied(long newRevision) {
-        return new ImportReport(newRevision, true, true, types, entries, trees, tracks, parentages, unions, changes,
+        return new ImportReport(newRevision, true, true, types, entries, trees, tracks, stories, parentages, unions, changes,
             errors, errorCount, warnings);
     }
 
     static ImportReport rejected(long revision, List<ImportIssue> errors) {
-        return new ImportReport(revision, false, false, Counts.NONE, Counts.NONE, Counts.NONE, Counts.NONE,
+        return new ImportReport(revision, false, false, Counts.NONE, Counts.NONE, Counts.NONE, Counts.NONE, Counts.NONE,
             RelationCounts.NONE, RelationCounts.NONE, List.of(),
             errors.stream().limit(MAX_LISTED_ERRORS).toList(), errors.size(), List.of());
     }

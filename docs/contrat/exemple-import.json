@@ -1,0 +1,253 @@
+{
+  "schemaVersion": "1.1",
+  "universeId": "univers-demo",
+  "types": [
+    {
+      "id": "artifact",
+      "label": "Artefacts"
+    },
+    {
+      "id": "chronique",
+      "label": "Chroniques"
+    }
+  ],
+  "entries": [
+    {
+      "id": "personne-a",
+      "typeId": "character",
+      "title": "Personne A",
+      "bodyMarkdown": "Parent de [[fiche:personne-c|Personne C]].",
+      "coverMediaId": null,
+      "data": {
+        "birth": {
+          "value": -10950,
+          "approximate": true,
+          "precision": "year"
+        },
+        "death": null
+      }
+    },
+    {
+      "id": "personne-b",
+      "typeId": "character",
+      "title": "Personne B",
+      "bodyMarkdown": "En union avec [[fiche:personne-a|Personne A]].",
+      "coverMediaId": null,
+      "data": {
+        "birth": null,
+        "death": null
+      }
+    },
+    {
+      "id": "personne-c",
+      "typeId": "character",
+      "title": "Personne C",
+      "bodyMarkdown": "",
+      "coverMediaId": null,
+      "data": {
+        "birth": {
+          "value": -1825,
+          "approximate": false,
+          "precision": "year"
+        },
+        "death": null
+      }
+    },
+    {
+      "id": "lieu-a",
+      "typeId": "place",
+      "title": "Lieu A",
+      "bodyMarkdown": "",
+      "coverMediaId": null,
+      "data": {
+        "parentId": null,
+        "marker": null
+      }
+    },
+    {
+      "id": "lieu-b",
+      "typeId": "place",
+      "title": "Lieu B",
+      "bodyMarkdown": "Dans [[fiche:lieu-a|Lieu A]].",
+      "coverMediaId": null,
+      "data": {
+        "parentId": "lieu-a",
+        "marker": null
+      }
+    },
+    {
+      "id": "evenement-a",
+      "typeId": "event",
+      "title": "Événement A",
+      "bodyMarkdown": "Une intrigue fictive.",
+      "coverMediaId": null,
+      "data": {
+        "parentId": null,
+        "start": {
+          "value": 4420,
+          "approximate": false
+        },
+        "end": null,
+        "childUnit": "minute",
+        "trackId": null,
+        "inMainTimeline": true,
+        "storyIds": [
+          "recit-a"
+        ]
+      }
+    },
+    {
+      "id": "evenement-b",
+      "typeId": "event",
+      "title": "Événement B",
+      "bodyMarkdown": "Avec [[fiche:personne-c|Personne C]].",
+      "coverMediaId": null,
+      "data": {
+        "parentId": "evenement-a",
+        "start": {
+          "value": 15,
+          "approximate": false
+        },
+        "end": {
+          "value": 45,
+          "approximate": false
+        },
+        "childUnit": "minute",
+        "trackId": "piste-a",
+        "inMainTimeline": true,
+        "storyIds": []
+      }
+    },
+    {
+      "id": "evenement-c",
+      "typeId": "event",
+      "title": "Événement C",
+      "bodyMarkdown": "",
+      "coverMediaId": null,
+      "data": {
+        "parentId": "evenement-a",
+        "start": {
+          "value": 20,
+          "approximate": false
+        },
+        "end": null,
+        "childUnit": "minute",
+        "trackId": "piste-b",
+        "inMainTimeline": true,
+        "storyIds": []
+      }
+    },
+    {
+      "id": "evenement-d",
+      "typeId": "event",
+      "title": "Événement D",
+      "bodyMarkdown": "Une scène détaillée, hors de la chronologie générale.",
+      "coverMediaId": null,
+      "data": {
+        "parentId": null,
+        "start": {
+          "value": 4421,
+          "approximate": false
+        },
+        "end": null,
+        "childUnit": "hour",
+        "trackId": null,
+        "inMainTimeline": false,
+        "storyIds": [
+          "recit-a"
+        ]
+      }
+    },
+    {
+      "id": "principe-a",
+      "typeId": "principle",
+      "title": "Principe A",
+      "bodyMarkdown": "Un concept fictif.",
+      "coverMediaId": null,
+      "data": {}
+    },
+    {
+      "id": "peuple-a",
+      "typeId": "people",
+      "title": "Peuple A",
+      "bodyMarkdown": "",
+      "coverMediaId": null,
+      "data": {}
+    },
+    {
+      "id": "objet-a",
+      "typeId": "artifact",
+      "title": "Objet A",
+      "bodyMarkdown": "Associé à [[fiche:principe-a|Principe A]].",
+      "coverMediaId": null,
+      "data": {}
+    },
+    {
+      "id": "chronique-a",
+      "typeId": "chronique",
+      "title": "Chronique A",
+      "bodyMarkdown": "Le texte du récit A, autour de [[fiche:evenement-a|Événement A]].",
+      "coverMediaId": null,
+      "data": {}
+    }
+  ],
+  "parentages": [
+    {
+      "parentId": "personne-a",
+      "childId": "personne-c"
+    },
+    {
+      "parentId": "personne-b",
+      "childId": "personne-c"
+    }
+  ],
+  "unions": [
+    {
+      "characterIds": [
+        "personne-a",
+        "personne-b"
+      ]
+    }
+  ],
+  "trees": [
+    {
+      "id": "famille-a",
+      "title": "Famille A",
+      "characterIds": [
+        "personne-a",
+        "personne-b",
+        "personne-c"
+      ]
+    }
+  ],
+  "tracks": [
+    {
+      "id": "piste-a",
+      "title": "Action A",
+      "parentEventId": "evenement-a",
+      "order": 0
+    },
+    {
+      "id": "piste-b",
+      "title": "Action B",
+      "parentEventId": "evenement-a",
+      "order": 1
+    }
+  ],
+  "stories": [
+    {
+      "id": "recit-a",
+      "title": "Récit A",
+      "summary": "Un récit fictif.",
+      "entryId": "chronique-a",
+      "order": 0
+    },
+    {
+      "id": "recit-b",
+      "title": "Récit B",
+      "summary": null,
+      "entryId": null,
+      "order": 1
+    }
+  ]
+}

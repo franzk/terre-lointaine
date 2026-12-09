@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { entryPath, formatYear, typePath, type ContractDate } from '~/utils/editorial'
+import { entryPath, formatDate, typePath, type ContractDate } from '~/utils/editorial'
 import { timelinePath } from '~/utils/timeline'
 
 interface EntryPage {
@@ -9,7 +9,7 @@ interface EntryPage {
   title: string
   html: string
   facts: Partial<Record<'birth' | 'death' | 'start' | 'end', ContractDate>>
-  timeline: { parentId: string | null } | null
+  timeline: { parentId: string | null; storyId: string | null } | null
   backlinks: { id: string; title: string; typeLabel: string }[]
 }
 
@@ -32,9 +32,16 @@ const facts = computed(() =>
     .map((key) => ({
       key,
       label: t(`public.facts.${key}`),
-      value: formatYear(entry.value!.facts[key]!),
+      value: formatDate(entry.value!.facts[key]!),
     })),
 )
+
+const timelineLink = computed(() => {
+  const place = entry.value?.timeline
+  if (!place) return null
+  const link = timelinePath(place.parentId, place.storyId)
+  return { ...link, query: { ...link.query, e: entry.value!.id } }
+})
 </script>
 
 <template>
@@ -53,11 +60,7 @@ const facts = computed(() =>
         </div>
       </dl>
 
-      <NuxtLink
-        v-if="entry.timeline"
-        class="entry__timeline"
-        :to="{ path: timelinePath(entry.timeline.parentId), query: { e: entry.id } }"
-      >
+      <NuxtLink v-if="timelineLink" class="entry__timeline" :to="timelineLink">
         {{ t('timeline.link') }} →
       </NuxtLink>
 

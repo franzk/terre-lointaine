@@ -1,5 +1,5 @@
 /** Mise en page des frises : échelle à vides compressés, pistes et sous-colonnes, formats d'unités. */
-import { formatYear, type ContractDate } from './editorial'
+import { formatDate, yearAndDay, type ContractDate } from './editorial'
 
 export type TimelineUnit = 'year' | 'day' | 'hour' | 'minute'
 
@@ -13,8 +13,18 @@ export interface TimelineEvent {
   hasChildren: boolean
 }
 
+export interface Story {
+  id: string
+  title: string
+  summary: string | null
+  /** Fiche publiée du récit, ou null. */
+  entryId: string | null
+}
+
 export interface Timeline {
   parentId: string | null
+  /** Récit affiché (frise racine d'un récit), ou null. */
+  story: Story | null
   parentTitle: string | null
   upId: string | null
   unit: TimelineUnit
@@ -139,9 +149,12 @@ export function placeEvents(
   return { lanes, placed }
 }
 
-/** Valeur d'axe lisible : années signées pour la frise principale, décalages (≥ 0) pour une sous-frise. */
+/** Valeur d'axe lisible : année (et jour) pour une frise racine, décalages (≥ 0) pour une sous-frise. */
 export function formatAxisValue(value: number, unit: TimelineUnit, root: boolean): string {
-  if (root) return value < 0 ? `−${Math.abs(value)}` : `${value}`
+  if (root) {
+    const { year, day } = yearAndDay(value)
+    return day === 1 ? year : `${year} · j${day}`
+  }
   switch (unit) {
     case 'minute':
       return value < 60
@@ -158,7 +171,7 @@ export function formatAxisValue(value: number, unit: TimelineUnit, root: boolean
 
 /** Date d'un événement, même convention que les fiches (« vers », étiquette de l'auteur). */
 export function formatTimelineDate(date: ContractDate, unit: TimelineUnit, root: boolean): string {
-  if (root || date.label) return formatYear(date)
+  if (root || date.label) return formatDate(date)
   const text = formatAxisValue(date.value, unit, root)
   return date.approximate ? `vers ${text}` : text
 }
@@ -173,5 +186,8 @@ export function chronological(events: TimelineEvent[]): TimelineEvent[] {
   )
 }
 
-export const timelinePath = (eventId?: string | null) =>
-  eventId ? `/chronologie/${encodeURIComponent(eventId)}` : '/chronologie'
+/** Lien vers une frise ; storyId garde le récit choisi en descendant dans les sous-frises et en remontant. */
+export const timelinePath = (eventId?: string | null, storyId?: string | null) => ({
+  path: eventId ? `/chronologie/${encodeURIComponent(eventId)}` : '/chronologie',
+  query: storyId ? { recit: storyId } : {},
+})

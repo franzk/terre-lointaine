@@ -5,7 +5,7 @@ import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.node.JsonNodeFactory;
 import tools.jackson.databind.node.ObjectNode;
 
-/** Projection publique des dates du contrat : seuls value, approximate et label en sortent. */
+/** Projection publique des dates du contrat : seuls value, approximate, label et precision en sortent. */
 final class PublicDates {
 
     static final Set<String> UNITS = Set.of("year", "day", "hour", "minute");
@@ -20,6 +20,7 @@ final class PublicDates {
         out.put("value", date.get("value").asLong());
         out.put("approximate", date.path("approximate").asBoolean(false));
         if (date.path("label").isString()) out.put("label", date.get("label").asString());
+        if (date.path("precision").isString() && "year".equals(date.get("precision").asString())) out.put("precision", "year");
         return out;
     }
 

@@ -221,18 +221,4 @@ async function publishAll() {
     gap: var(--space-2);
   }
 }
-
-.state[data-state='DRAFT'] {
-  color: var(--color-ink-muted);
-}
-
-.state[data-state='MODIFIED'] {
-  color: var(--color-accent);
-  font-weight: 500;
-}
-
-.button--small {
-  min-height: 2.5rem;
-  padding: var(--space-1) var(--space-3);
-}
 </style>

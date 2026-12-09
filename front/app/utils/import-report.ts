@@ -24,6 +24,7 @@ export interface ImportReport {
   entries: Counts
   trees: Counts
   tracks: Counts
+  stories: Counts
   parentages: RelationCounts
   unions: RelationCounts
   changes: { collection: string; id: string; title: string; kind: 'CREATED' | 'UPDATED' }[]
@@ -42,7 +43,7 @@ export function summaryRows(
   report: ImportReport,
 ): { key: string; counts: Counts | RelationCounts }[] {
   const rows: { key: string; counts: Counts | RelationCounts }[] = []
-  for (const key of ['entries', 'types', 'trees', 'tracks'] as const) {
+  for (const key of ['entries', 'types', 'trees', 'tracks', 'stories'] as const) {
     const c = report[key]
     if (c.created + c.updated + c.unchanged > 0) rows.push({ key, counts: c })
   }

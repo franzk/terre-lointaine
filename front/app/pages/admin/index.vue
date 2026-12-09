@@ -41,6 +41,10 @@ async function logout() {
         <span class="admin-menu__label">{{ t('admin.home.entries') }}</span>
         <span class="admin-menu__hint">{{ t('admin.home.entriesHint') }}</span>
       </NuxtLink>
+      <NuxtLink class="admin-menu__item" to="/admin/recits">
+        <span class="admin-menu__label">{{ t('admin.home.stories') }}</span>
+        <span class="admin-menu__hint">{{ t('admin.home.storiesHint') }}</span>
+      </NuxtLink>
       <a v-if="exportUrl" class="admin-menu__item" :href="exportUrl" download>
         <span class="admin-menu__label">{{ t('admin.home.export') }}</span>
         <span class="admin-menu__hint">{{ t('admin.home.exportHint') }}</span>

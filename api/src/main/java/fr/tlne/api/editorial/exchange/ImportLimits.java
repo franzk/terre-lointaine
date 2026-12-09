@@ -22,7 +22,7 @@ final class ImportLimits {
     static List<ImportIssue> check(JsonNode root) {
         List<ImportIssue> errors = new ArrayList<>();
         if (!root.isObject()) return errors;
-        for (String collection : List.of("types", "entries", "parentages", "unions", "trees", "tracks", "maps")) {
+        for (String collection : List.of("types", "entries", "parentages", "unions", "trees", "tracks", "stories", "maps")) {
             JsonNode array = root.get(collection);
             int max = "entries".equals(collection) ? MAX_ENTRIES : MAX_OTHER_ITEMS;
             if (array != null && array.isArray() && array.size() > max) {
@@ -45,12 +45,14 @@ final class ImportLimits {
                     "Trop de personnages dans l'arbre (" + MAX_TREE_MEMBERS + " maximum)."));
             }
         });
-        each(root, "tracks", (path, track) -> {
-            JsonNode order = track.get("order");
-            if (order != null && order.isNumber() && !order.canConvertToInt()) {
-                errors.add(new ImportIssue(path + ".order", null, "Ordre trop grand."));
-            }
-        });
+        for (String collection : List.of("tracks", "stories")) {
+            each(root, collection, (path, item) -> {
+                JsonNode order = item.get("order");
+                if (order != null && order.isNumber() && !order.canConvertToInt()) {
+                    errors.add(new ImportIssue(path + ".order", null, "Ordre trop grand."));
+                }
+            });
+        }
         findNul(root, "$", errors);
         return errors;
     }

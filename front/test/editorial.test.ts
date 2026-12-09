@@ -1,18 +1,26 @@
 import { describe, expect, it } from 'vitest'
-import { entryPath, formatYear } from '../app/utils/editorial'
+import { entryPath, formatDate, yearAndDay } from '../app/utils/editorial'
 
-describe('formatYear', () => {
-  it('affiche les années négatives et approximatives sans inventer de calendrier', () => {
-    expect(formatYear({ value: -30, approximate: true })).toBe('vers −30')
-    expect(formatYear({ value: 120, approximate: false })).toBe('120')
-    expect(formatYear({ value: 0, approximate: false })).toBe('0')
+describe('formatDate', () => {
+  it('affiche les dates à l’année près, négatives et approximatives', () => {
+    expect(formatDate({ value: -30 * 365, approximate: true, precision: 'year' })).toBe(
+      "vers l'an −30",
+    )
+    expect(formatDate({ value: 120 * 365, approximate: false, precision: 'year' })).toBe('an 120')
+    expect(formatDate({ value: 0, approximate: false, precision: 'year' })).toBe('an 0')
+  })
+
+  it('affiche le jour de l’année (année de 365 jours)', () => {
+    expect(formatDate({ value: 120 * 365 + 44, approximate: false })).toBe('an 120, jour 45')
+    expect(formatDate({ value: -1, approximate: false })).toBe('an −1, jour 365')
+    expect(yearAndDay(-365)).toEqual({ year: '−1', day: 1 })
   })
 
   it('préfère l’étiquette de l’auteur', () => {
-    expect(formatYear({ value: 5, approximate: false, label: 'Fin de l’Âge clair' })).toBe(
+    expect(formatDate({ value: 5, approximate: false, label: 'Fin de l’Âge clair' })).toBe(
       'Fin de l’Âge clair',
     )
-    expect(formatYear({ value: 5, approximate: true, label: 'Âge clair' })).toBe(
+    expect(formatDate({ value: 5, approximate: true, label: 'Âge clair' })).toBe(
       'Âge clair (approx.)',
     )
   })
