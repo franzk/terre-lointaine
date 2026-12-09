@@ -2,6 +2,7 @@ package fr.tlne.api.editorial.publicsite;
 
 import fr.tlne.api.editorial.PublicSnapshotRepository;
 import fr.tlne.api.editorial.PublicSnapshotRepository.PublicEntry;
+import fr.tlne.api.editorial.PublicSnapshotRepository.StoryRow;
 import fr.tlne.api.editorial.PublicSnapshotRepository.TimelineRow;
 import fr.tlne.api.editorial.PublicSnapshotRepository.TrackRow;
 import java.util.ArrayList;
@@ -13,6 +14,7 @@ import org.springframework.transaction.annotation.Transactional;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.RequestMapping;
+import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
 import org.springframework.web.server.ResponseStatusException;
 import tools.jackson.databind.JsonNode;
@@ -21,14 +23,22 @@ import tools.jackson.databind.json.JsonMapper;
 /**
  * Frises publiques. Ne lit que l'instantané publié : un événement n'apparaît que dans la frise de son
  * parent publié, une piste que si un événement publié de cette frise y est rattaché.
+ * Frise racine : chronologie générale (inMainTimeline) ou frise d'un récit (?story=, storyIds).
  */
 @RestController
-@RequestMapping("/api/public/universes/{universeId}/timeline")
+@RequestMapping("/api/public/universes/{universeId}")
 public class PublicTimelineController {
 
-    /** unit : unité de l'axe (year pour la frise principale, childUnit du parent sinon). */
-    public record Timeline(String parentId, String parentTitle, String upId, String unit, List<Track> tracks,
-                           List<Event> events, List<Undated> undated) {}
+    /** unit : unité de l'axe (day pour une frise racine, childUnit du parent sinon). story : récit affiché, ou null. */
+    public record Timeline(String parentId, String parentTitle, String upId, String unit, Story story,
+                           List<Track> tracks, List<Event> events, List<Undated> undated) {}
+
+    /** entryId : fiche publiée du récit, ou null. */
+    public record Story(String id, String title, String summary, String entryId) {
+        static Story of(StoryRow row) {
+            return new Story(row.id(), row.title(), row.summary(), row.entryId());
+        }
+    }
 
     public record Track(String id, String title) {}
 
@@ -45,14 +55,27 @@ public class PublicTimelineController {
         this.json = json;
     }
 
-    @GetMapping
+    @GetMapping("/timeline")
     @Transactional(readOnly = true)
-    public Timeline root(@PathVariable String universeId) {
+    public Timeline root(@PathVariable String universeId, @RequestParam(required = false) String story) {
         snapshot.universeTitle(universeId).orElseThrow(PublicTimelineController::notFound);
-        return timeline(universeId, null, null, null, "year");
+        if (story == null) {
+            return timeline(snapshot.mainTimelineEvents(universeId), universeId, null, null, null, "day", null);
+        }
+        StoryRow row = snapshot.story(universeId, story).orElseThrow(PublicTimelineController::notFound);
+        return timeline(snapshot.storyTimelineEvents(universeId, row.id()), universeId, null, null, null, "day",
+            Story.of(row));
     }
 
-    @GetMapping("/{eventId}")
+    /** Récits publics de l'univers, pour choisir une frise. */
+    @GetMapping("/stories")
+    @Transactional(readOnly = true)
+    public List<Story> stories(@PathVariable String universeId) {
+        snapshot.universeTitle(universeId).orElseThrow(PublicTimelineController::notFound);
+        return snapshot.stories(universeId).stream().map(Story::of).toList();
+    }
+
+    @GetMapping("/timeline/{eventId}")
     @Transactional(readOnly = true)
     public Timeline sub(@PathVariable String universeId, @PathVariable String eventId) {
         PublicEntry parent = snapshot.entry(universeId, eventId)
@@ -64,11 +87,12 @@ public class PublicTimelineController {
         if (upId != null && snapshot.entry(universeId, upId).filter(e -> "event".equals(e.typeId())).isEmpty()) {
             upId = null;
         }
-        return timeline(universeId, parent.id(), parent.title(), upId, unit);
+        return timeline(snapshot.timelineEvents(universeId, parent.id()), universeId, parent.id(), parent.title(),
+            upId, unit, null);
     }
 
-    private Timeline timeline(String universeId, String parentId, String parentTitle, String upId, String unit) {
-        List<TimelineRow> rows = snapshot.timelineEvents(universeId, parentId);
+    private Timeline timeline(List<TimelineRow> rows, String universeId, String parentId, String parentTitle,
+                              String upId, String unit, Story story) {
         List<TrackRow> publicTracks = snapshot.timelineTracks(universeId, parentId);
         Set<String> trackIds = new HashSet<>();
         for (TrackRow t : publicTracks) trackIds.add(t.id());
@@ -89,7 +113,7 @@ public class PublicTimelineController {
         }
         List<Track> tracks = publicTracks.stream()
             .filter(t -> usedTracks.contains(t.id())).map(t -> new Track(t.id(), t.title())).toList();
-        return new Timeline(parentId, parentTitle, upId, unit, tracks, events, undated);
+        return new Timeline(parentId, parentTitle, upId, unit, story, tracks, events, undated);
     }
 
     private static ResponseStatusException notFound() {

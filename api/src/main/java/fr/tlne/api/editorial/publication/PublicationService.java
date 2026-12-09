@@ -12,6 +12,7 @@ import org.springframework.transaction.annotation.Transactional;
 /**
  * Publication : copie la version de travail d'une fiche dans l'instantané public, avec le libellé
  * de son type et ses mentions. Dépublier la retire de toutes les vues publiques.
+ * Verrouille l'univers comme l'import et l'administration des récits : pas de croisement avec une suppression.
  * L'univers doit avoir été vérifié au préalable (UniverseAccess).
  */
 @Service
@@ -28,18 +29,23 @@ public class PublicationService {
     /** Publie une fiche ; faux si elle n'existe pas dans cet univers. */
     @Transactional
     public boolean publish(String universeId, String entryId) {
+        working.lockRevision(universeId);
         return publishAll(universeId, List.of(entryId)) == 1;
     }
 
     /** Publie toutes les fiches en brouillon ou modifiées ; renvoie leur nombre. */
     @Transactional
     public int publishPending(String universeId) {
-        return publishAll(universeId, working.entriesToPublish(universeId));
+        working.lockRevision(universeId);
+        int count = publishAll(universeId, working.entriesToPublish(universeId));
+        snapshot.republishStories(universeId);
+        return count;
     }
 
     /** Dépublie une fiche ; faux si elle n'existe pas dans cet univers. */
     @Transactional
     public boolean unpublish(String universeId, String entryId) {
+        working.lockRevision(universeId);
         if (working.workingEntry(universeId, entryId).isEmpty()) return false;
         snapshot.unpublishEntry(universeId, entryId);
         return true;

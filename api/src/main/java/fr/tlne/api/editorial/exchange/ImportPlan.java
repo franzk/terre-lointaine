@@ -2,6 +2,7 @@ package fr.tlne.api.editorial.exchange;
 
 import fr.tlne.api.editorial.EditorialState.EntryRecord;
 import fr.tlne.api.editorial.EditorialState.ParentageRecord;
+import fr.tlne.api.editorial.EditorialState.StoryRecord;
 import fr.tlne.api.editorial.EditorialState.TrackRecord;
 import fr.tlne.api.editorial.EditorialState.TreeRecord;
 import fr.tlne.api.editorial.EditorialState.TypeRecord;
@@ -15,15 +16,16 @@ record ImportPlan(
         List<EntryRecord> entries,
         List<TreeRecord> trees,
         List<TrackRecord> tracks,
+        List<StoryRecord> stories,
         List<ParentageRecord> parentages,
         List<UnionRecord> unions) {
 
     static ImportPlan rejected(ImportReport report) {
-        return new ImportPlan(report, List.of(), List.of(), List.of(), List.of(), List.of(), List.of());
+        return new ImportPlan(report, List.of(), List.of(), List.of(), List.of(), List.of(), List.of(), List.of());
     }
 
     boolean hasWrites() {
-        return !(types.isEmpty() && entries.isEmpty() && trees.isEmpty() && tracks.isEmpty()
+        return !(types.isEmpty() && entries.isEmpty() && trees.isEmpty() && tracks.isEmpty() && stories.isEmpty()
             && parentages.isEmpty() && unions.isEmpty());
     }
 }

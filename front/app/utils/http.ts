@@ -4,3 +4,9 @@ export function errorStatus(error: unknown): number {
   const status = e?.statusCode ?? e?.status
   return typeof status === 'number' ? status : 0
 }
+
+/** Message d'une saisie refusée par l'administration (422 { message }), ou null. */
+export function invalidInputMessage(error: unknown): string | null {
+  const message = (error as { data?: { message?: unknown } } | null)?.data?.message
+  return errorStatus(error) === 422 && typeof message === 'string' ? message : null
+}

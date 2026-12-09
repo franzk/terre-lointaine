@@ -2,6 +2,7 @@ package fr.tlne.api.editorial;
 
 import fr.tlne.api.editorial.EditorialState.EntryRecord;
 import fr.tlne.api.editorial.EditorialState.ParentageRecord;
+import fr.tlne.api.editorial.EditorialState.StoryRecord;
 import fr.tlne.api.editorial.EditorialState.TrackRecord;
 import fr.tlne.api.editorial.EditorialState.TreeRecord;
 import fr.tlne.api.editorial.EditorialState.TypeRecord;
@@ -67,6 +68,12 @@ public class EditorialRepository {
             rs -> {
                 state.tracks.put(rs.getString(1),
                     new TrackRecord(rs.getString(1), rs.getString(2), rs.getString(3), rs.getInt(4)));
+            },
+            universeId);
+        jdbc.query("SELECT id, title, summary, entry_id, position FROM story WHERE universe_id = ? ORDER BY id",
+            rs -> {
+                state.stories.put(rs.getString(1), new StoryRecord(rs.getString(1), rs.getString(2),
+                    rs.getString(3), rs.getString(4), rs.getInt(5)));
             },
             universeId);
         return state;
@@ -183,6 +190,14 @@ public class EditorialRepository {
             ON CONFLICT (universe_id, id) DO UPDATE SET
                 title = EXCLUDED.title, parent_event_id = EXCLUDED.parent_event_id, position = EXCLUDED.position
             """, tracks, t -> new Object[] {universeId, t.id(), t.title(), t.parentEventId(), t.order()});
+    }
+
+    public void upsertStories(String universeId, Collection<StoryRecord> stories) {
+        batch("""
+            INSERT INTO story (universe_id, id, title, summary, entry_id, position) VALUES (?, ?, ?, ?, ?, ?)
+            ON CONFLICT (universe_id, id) DO UPDATE SET title = EXCLUDED.title, summary = EXCLUDED.summary,
+                entry_id = EXCLUDED.entry_id, position = EXCLUDED.position
+            """, stories, s -> new Object[] {universeId, s.id(), s.title(), s.summary(), s.entryId(), s.order()});
     }
 
     /** Un arbre fourni remplace sa sélection de personnages. */

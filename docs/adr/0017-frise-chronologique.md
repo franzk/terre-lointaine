@@ -1,6 +1,6 @@
 # ADR 0017 : Frise chronologique
 
-- Statut : accepté
+- Statut : accepté (complété par ADR 0018 : récits, dates racines en jours)
 - Date : 2026-12-07
 - Tranché par : Franz (sens, échelle, publication des pistes), l'agent (mise en œuvre)
 

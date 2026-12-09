@@ -4,6 +4,7 @@ import {
   formatAxisValue,
   formatTimelineDate,
   placeEvents,
+  timelinePath,
   type Timeline,
 } from '../app/utils/timeline'
 
@@ -89,8 +90,11 @@ describe('formats', () => {
   it('affiche minutes, années signées et approximation', () => {
     expect(formatAxisValue(65, 'minute', false)).toBe('1 h 05')
     expect(formatAxisValue(15, 'minute', false)).toBe('15 min')
-    expect(formatAxisValue(-300, 'year', true)).toBe('−300')
-    expect(formatTimelineDate({ value: 120, approximate: true }, 'year', true)).toBe('vers 120')
+    expect(formatAxisValue(-300 * 365, 'day', true)).toBe('−300')
+    expect(formatAxisValue(12 * 365 + 40, 'day', true)).toBe('12 · j41')
+    expect(
+      formatTimelineDate({ value: 120 * 365, approximate: true, precision: 'year' }, 'day', true),
+    ).toBe("vers l'an 120")
     expect(formatTimelineDate({ value: 15, approximate: true }, 'minute', false)).toBe(
       'vers 15 min',
     )
@@ -99,5 +103,19 @@ describe('formats', () => {
     expect(formatTimelineDate({ value: 1, approximate: false, label: 'Aube' }, 'year', true)).toBe(
       'Aube',
     )
+  })
+})
+
+describe('timelinePath', () => {
+  it('garde le récit choisi dans les liens de frise', () => {
+    expect(timelinePath()).toEqual({ path: '/chronologie', query: {} })
+    expect(timelinePath('evenement-a', 'nuit-du-serment')).toEqual({
+      path: '/chronologie/evenement-a',
+      query: { recit: 'nuit-du-serment' },
+    })
+    expect(timelinePath(null, 'grande-bataille')).toEqual({
+      path: '/chronologie',
+      query: { recit: 'grande-bataille' },
+    })
   })
 })

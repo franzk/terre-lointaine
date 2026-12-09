@@ -10,6 +10,7 @@ const report = (over: Partial<ImportReport>): ImportReport => ({
   entries: none,
   trees: none,
   tracks: none,
+  stories: none,
   parentages: { added: 0, existing: 0 },
   unions: { added: 0, existing: 0 },
   changes: [],

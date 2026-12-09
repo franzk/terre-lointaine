@@ -2,12 +2,16 @@ package fr.tlne.api.editorial;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.delete;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.put;
 
 import fr.tlne.api.TestcontainersConfiguration;
 import fr.tlne.api.auth.Browser;
 import fr.tlne.api.auth.LoginThrottle;
 import java.nio.charset.StandardCharsets;
+import java.nio.file.Files;
+import java.nio.file.Path;
 import java.util.UUID;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -76,7 +80,18 @@ class EditorialFlowTests {
     }
 
     private ObjectNode example() throws Exception {
-        return (ObjectNode) json.readTree(new ClassPathResource("import/exemple.json").getInputStream());
+        return (ObjectNode) json.readTree(new ClassPathResource("import/exemple-1.0.json").getInputStream());
+    }
+
+    /** Exemple publié du contrat 1.1 (docs/contrat), ramené à l'univers de test. */
+    private ObjectNode example11() throws Exception {
+        ObjectNode batch = (ObjectNode) json.readTree(
+            Files.readString(Path.of("../docs/contrat/exemple-import.json")));
+        return batch.put("universeId", UNIVERSE);
+    }
+
+    private static MockHttpServletResponse putJson(Browser browser, String path, String body) throws Exception {
+        return browser.perform(put(path).contentType(MediaType.APPLICATION_JSON).content(body)).getResponse();
     }
 
     private JsonNode preview(Browser browser, String body) throws Exception {
@@ -271,7 +286,8 @@ class EditorialFlowTests {
         assertThat(page.get("typeLabel").asString()).isEqualTo("Personnages");
         // personne-c n'est pas publiée : libellé neutre, sans lien ni identifiant.
         assertThat(page.get("html").asString()).contains("mention--hidden").doesNotContain("personne-c");
-        assertThat(page.at("/facts/birth/value").asLong()).isEqualTo(-30);
+        assertThat(page.at("/facts/birth/value").asLong()).isEqualTo(-30 * 365);
+        assertThat(page.at("/facts/birth/precision").asString()).isEqualTo("year");
 
         assertThat(postJson(franz, BASE + "/entries/personne-c/publish", "").getStatus()).isEqualTo(200);
         page = read(getPath(visitor, "/api/public/universes/" + UNIVERSE + "/entries/personne-a"));
@@ -291,9 +307,11 @@ class EditorialFlowTests {
         assertThat(postJson(franz, BASE + "/entries/evenement-a/publish", "").getStatus()).isEqualTo(200);
         assertThat(postJson(franz, BASE + "/entries/evenement-b/publish", "").getStatus()).isEqualTo(200);
         JsonNode root = read(getPath(visitor, timeline));
-        assertThat(root.get("unit").asString()).isEqualTo("year");
+        assertThat(root.get("unit").asString()).isEqualTo("day");
         assertThat(root.at("/events/0/id").asString()).isEqualTo("evenement-a");
-        assertThat(root.at("/events/0/start/value").asLong()).isEqualTo(12);
+        // Lot 1.0 : l'an 12 devient son premier jour, à l'année près.
+        assertThat(root.at("/events/0/start/value").asLong()).isEqualTo(12 * 365);
+        assertThat(root.at("/events/0/start/precision").asString()).isEqualTo("year");
         assertThat(root.at("/events/0/hasChildren").asBoolean()).isTrue();
 
         JsonNode sub = read(getPath(visitor, timeline + "/evenement-a"));
@@ -330,6 +348,139 @@ class EditorialFlowTests {
         // Un personnage n'ouvre pas de frise.
         assertThat(postJson(franz, BASE + "/entries/personne-a/publish", "").getStatus()).isEqualTo(200);
         assertThat(getPath(visitor, timeline + "/personne-a").getStatus()).isEqualTo(404);
+    }
+
+    @Test
+    void eachStoryHasItsOwnTimelineAndTheMainOneStaysLight() throws Exception {
+        JsonNode report = importBatch(example11().toString());
+        assertThat(report.at("/stories/created").asInt()).isEqualTo(2);
+        Browser visitor = anonymous();
+        String api = "/api/public/universes/" + UNIVERSE;
+        assertThat(read(getPath(visitor, api + "/stories")).size()).isZero();
+        assertThat(getPath(visitor, api + "/timeline?story=recit-a").getStatus()).isEqualTo(404);
+
+        assertThat(read(postJson(franz, BASE + "/publish-all", "")).get("published").asInt()).isEqualTo(13);
+        // Générale : evenement-d (scène détaillée) n'y figure pas.
+        JsonNode main = read(getPath(visitor, api + "/timeline"));
+        assertThat(main.get("story").isNull()).isTrue();
+        assertThat(main.get("events").toString()).contains("evenement-a").doesNotContain("evenement-d");
+        // Récit A : les deux ; recit-b n'a aucun événement publié, il reste privé.
+        JsonNode story = read(getPath(visitor, api + "/timeline?story=recit-a"));
+        assertThat(story.at("/story/title").asString()).isEqualTo("Récit A");
+        assertThat(story.at("/story/entryId").asString()).isEqualTo("chronique-a");
+        assertThat(story.get("events").toString()).contains("evenement-a", "evenement-d");
+        assertThat(story.at("/events/0/start/value").asLong()).isEqualTo(12 * 365 + 40);
+        assertThat(read(getPath(visitor, api + "/stories")).toString()).contains("recit-a").doesNotContain("recit-b");
+        assertThat(getPath(visitor, api + "/timeline?story=recit-b").getStatus()).isEqualTo(404);
+        // Les sous-frises restent celles de l'événement, quel que soit le récit.
+        assertThat(read(getPath(visitor, api + "/timeline/evenement-a")).get("events").size()).isEqualTo(2);
+        // La fiche d'un événement hors chronologie générale mène à la frise de son récit.
+        assertThat(read(getPath(visitor, api + "/entries/evenement-d")).at("/timeline/storyId").asString())
+            .isEqualTo("recit-a");
+        // Fiche du récit dépubliée : le récit reste, sans lien.
+        assertThat(postJson(franz, BASE + "/entries/chronique-a/unpublish", "").getStatus()).isEqualTo(200);
+        assertThat(read(getPath(visitor, api + "/timeline?story=recit-a")).at("/story/entryId").isNull()).isTrue();
+        // Réimporter un lot 1.0 (sans récits) ne défait aucun rattachement.
+        ObjectNode old = example();
+        ((ObjectNode) entry(old, "evenement-a").get("data").get("start")).put("value", 12);
+        JsonNode reimport = preview(franz, old.toString());
+        assertThat(reimport.get("valid").asBoolean()).isTrue();
+        assertThat(reimport.get("changes").toString()).contains("evenement-a");
+        importBatch(old.toString());
+        assertThat(jdbc.queryForObject("SELECT data -> 'storyIds' ->> 0 FROM entry WHERE id = 'evenement-a'",
+            String.class)).isEqualTo("recit-a");
+    }
+
+    @Test
+    void storiesAreManagedFromTheAdministration() throws Exception {
+        importBatch(example().toString());
+        assertThat(read(postJson(franz, BASE + "/publish-all", "")).get("published").asInt()).isEqualTo(11);
+        JsonNode created = read(postJson(franz, BASE + "/stories", "{\"title\":\"La Nuit du Serment\",\"summary\":\"  \"}"));
+        assertThat(created.get("id").asString()).isEqualTo("la-nuit-du-serment");
+        assertThat(created.get("summary").isNull()).isTrue();
+        assertThat(read(postJson(franz, BASE + "/stories", "{\"title\":\"La nuit du serment\"}")).get("id").asString())
+            .isEqualTo("la-nuit-du-serment-2");
+        assertThat(postJson(franz, BASE + "/stories", "{\"title\":\" \"}").getStatus()).isEqualTo(422);
+        assertThat(postJson(franz, BASE + "/stories", "{\"title\":\"X\",\"entryId\":\"inconnue\"}").getStatus())
+            .isEqualTo(422);
+        assertThat(putJson(franz, BASE + "/stories/la-nuit-du-serment",
+            "{\"title\":\"La Nuit du Serment\",\"summary\":\"Résumé\",\"entryId\":\"principe-a\"}").getStatus())
+            .isEqualTo(200);
+
+        String timelines = BASE + "/events/evenement-a/timelines";
+        assertThat(putJson(franz, timelines, "{\"inMainTimeline\":false,\"storyIds\":[\"inconnu\"]}").getStatus())
+            .isEqualTo(422);
+        // Seuls les événements racines : evenement-b est dans la sous-frise de evenement-a.
+        assertThat(putJson(franz, BASE + "/events/evenement-b/timelines", "{\"inMainTimeline\":true,\"storyIds\":[]}")
+            .getStatus()).isEqualTo(404);
+        assertThat(putJson(franz, timelines, "{\"inMainTimeline\":false,\"storyIds\":[\"la-nuit-du-serment\"]}")
+            .getStatus()).isEqualTo(200);
+        JsonNode board = read(getPath(franz, BASE + "/stories"));
+        assertThat(board.get("stories").size()).isEqualTo(2);
+        assertThat(board.at("/events/0/storyIds/0").asString()).isEqualTo("la-nuit-du-serment");
+        assertThat(read(getPath(franz, BASE + "/entries")).get("entries").toString())
+            .contains("\"id\":\"evenement-a\",\"typeId\":\"event\",\"title\":\"Événement A\",\"state\":\"MODIFIED\"");
+
+        // Rien de public avant la publication de l'événement.
+        Browser visitor = anonymous();
+        String api = "/api/public/universes/" + UNIVERSE;
+        assertThat(read(getPath(visitor, api + "/timeline")).get("events").size()).isEqualTo(1);
+        assertThat(read(getPath(visitor, api + "/stories")).size()).isZero();
+        assertThat(postJson(franz, BASE + "/entries/evenement-a/publish", "").getStatus()).isEqualTo(200);
+        assertThat(read(getPath(visitor, api + "/timeline")).get("events").size()).isZero();
+        JsonNode story = read(getPath(visitor, api + "/timeline?story=la-nuit-du-serment"));
+        assertThat(story.at("/story/summary").asString()).isEqualTo("Résumé");
+        assertThat(story.at("/story/entryId").asString()).isEqualTo("principe-a");
+        assertThat(story.get("events").size()).isEqualTo(1);
+        // La fiche d'un sous-événement garde le récit de sa racine (retour vers la bonne frise).
+        assertThat(read(getPath(visitor, api + "/entries/evenement-b")).at("/timeline/storyId").asString())
+            .isEqualTo("la-nuit-du-serment");
+
+        // Un autre propriétaire ne voit ni ne modifie rien.
+        UUID otherId = UUID.randomUUID();
+        jdbc.update("INSERT INTO owner (id, username, password_hash) VALUES (?, 'autre', ?)",
+            otherId, passwordEncoder.encode(PASSWORD));
+        Browser other = new Browser(mvc, "203.0.113.2");
+        other.perform(get("/api/auth/session"));
+        assertThat(postJson(other, "/api/auth/login", "{\"username\":\"autre\",\"password\":\"%s\"}".formatted(PASSWORD))
+            .getStatus()).isEqualTo(200);
+        other.perform(get("/api/auth/session"));
+        assertThat(getPath(other, BASE + "/stories").getStatus()).isEqualTo(404);
+        assertThat(postJson(other, BASE + "/stories", "{\"title\":\"Intrus\"}").getStatus()).isEqualTo(404);
+        assertThat(putJson(other, BASE + "/stories/la-nuit-du-serment", "{\"title\":\"Intrus\"}").getStatus())
+            .isEqualTo(404);
+        assertThat(other.perform(delete(BASE + "/stories/la-nuit-du-serment")).getResponse().getStatus()).isEqualTo(404);
+        assertThat(putJson(other, timelines, "{\"inMainTimeline\":true,\"storyIds\":[]}").getStatus()).isEqualTo(404);
+        Browser visitorWithSession = anonymous();
+        visitorWithSession.perform(get("/api/auth/session"));
+        assertThat(getPath(visitorWithSession, BASE + "/stories").getStatus()).isEqualTo(401);
+
+        // Une retouche du récit reste privée jusqu'à sa publication explicite (ou « Tout publier »).
+        assertThat(putJson(franz, BASE + "/stories/la-nuit-du-serment", "{\"title\":\"Serment\"}").getStatus())
+            .isEqualTo(200);
+        assertThat(postJson(franz, BASE + "/entries/personne-a/publish", "").getStatus()).isEqualTo(200);
+        assertThat(postJson(franz, BASE + "/entries/evenement-a/publish", "").getStatus()).isEqualTo(200);
+        assertThat(read(getPath(visitor, api + "/stories")).at("/0/title").asString()).isEqualTo("La Nuit du Serment");
+        assertThat(read(getPath(franz, BASE + "/stories")).at("/stories/0/state").asString()).isEqualTo("MODIFIED");
+        assertThat(postJson(franz, BASE + "/stories/la-nuit-du-serment/publish", "").getStatus()).isEqualTo(200);
+        assertThat(read(getPath(visitor, api + "/stories")).at("/0/title").asString()).isEqualTo("Serment");
+        assertThat(postJson(franz, BASE + "/stories/la-nuit-du-serment-2/publish", "").getStatus()).isEqualTo(422);
+
+        // Suppression : retirée des événements (travail et site, qui restent publiés) et du site.
+        assertThat(franz.perform(delete(BASE + "/stories/la-nuit-du-serment")).getResponse().getStatus()).isEqualTo(200);
+        assertThat(getPath(visitor, api + "/timeline?story=la-nuit-du-serment").getStatus()).isEqualTo(404);
+        assertThat(jdbc.queryForObject("SELECT data -> 'storyIds' FROM entry WHERE id = 'evenement-a'", String.class))
+            .isEqualTo("[]");
+        assertThat(read(getPath(franz, BASE + "/entries")).get("entries").toString())
+            .contains("\"id\":\"evenement-a\",\"typeId\":\"event\",\"title\":\"Événement A\",\"state\":\"PUBLISHED\"");
+        assertThat(franz.perform(delete(BASE + "/stories/la-nuit-du-serment")).getResponse().getStatus()).isEqualTo(404);
+        // Recréé sous le même identifiant, il ne récupère pas les anciens événements publiés.
+        assertThat(read(postJson(franz, BASE + "/stories", "{\"title\":\"Serment\"}")).get("id").asString())
+            .isEqualTo("serment");
+        assertThat(read(postJson(franz, BASE + "/stories", "{\"title\":\"La Nuit du Serment\"}")).get("id").asString())
+            .isEqualTo("la-nuit-du-serment");
+        assertThat(postJson(franz, BASE + "/entries/personne-b/publish", "").getStatus()).isEqualTo(200);
+        assertThat(getPath(visitor, api + "/timeline?story=la-nuit-du-serment").getStatus()).isEqualTo(404);
     }
 
     @Test

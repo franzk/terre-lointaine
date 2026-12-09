@@ -34,12 +34,16 @@ public final class EditorialState {
 
     public record TrackRecord(String id, String title, String parentEventId, int order) {}
 
+    /** Récit : sa frise regroupe les événements racines qui le citent (data.storyIds). entryId : fiche facultative. */
+    public record StoryRecord(String id, String title, String summary, String entryId, int order) {}
+
     public final Map<String, TypeRecord> customTypes = new LinkedHashMap<>();
     public final Map<String, EntryRecord> entries = new LinkedHashMap<>();
     public final Set<ParentageRecord> parentages = new LinkedHashSet<>();
     public final Set<UnionRecord> unions = new LinkedHashSet<>();
     public final Map<String, TreeRecord> trees = new LinkedHashMap<>();
     public final Map<String, TrackRecord> tracks = new LinkedHashMap<>();
+    public final Map<String, StoryRecord> stories = new LinkedHashMap<>();
 
     public EditorialState copy() {
         EditorialState copy = new EditorialState();
@@ -49,6 +53,7 @@ public final class EditorialState {
         copy.unions.addAll(unions);
         copy.trees.putAll(trees);
         copy.tracks.putAll(tracks);
+        copy.stories.putAll(stories);
         return copy;
     }
 

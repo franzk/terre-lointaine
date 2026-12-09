@@ -18,7 +18,9 @@
       "entriesHint": "Voir, publier ou dépublier les fiches.",
       "export": "Exporter l'état de travail",
       "exportHint": "Fichier JSON au format d'import, pour redonner les identifiants existants à ChatGPT.",
-      "noUniverse": "Aucun univers n'est rattaché à ce compte."
+      "noUniverse": "Aucun univers n'est rattaché à ce compte.",
+      "stories": "Récits",
+      "storiesHint": "Créer les récits et choisir les chronologies de chaque événement."
     },
     "login": {
       "title": "Connexion",
@@ -74,6 +76,7 @@
         "entries": "Fiches",
         "trees": "Arbres",
         "tracks": "Pistes",
+        "stories": "Récits",
         "parentages": "Filiations",
         "unions": "Unions"
       },
@@ -106,6 +109,34 @@
       "preview": "Aperçu privé",
       "publicPage": "Voir sur le site",
       "shown": "{n} fiche(s)"
+    },
+    "stories": {
+      "title": "Récits",
+      "intro": "Un récit a sa propre chronologie ; les fiches (personnages, lieux…) restent communes à tout l'univers. Un récit apparaît sur le site avec le premier de ses événements publiés ; ensuite, ses retouches attendent « Publier » ici (« Tout publier » les inclut aussi). Les rattachements d'un événement apparaissent à sa publication. L'identifiant d'un récit vient de son titre à la création, ne change plus et figure dans l'adresse publique.",
+      "empty": "Aucun récit pour l'instant.",
+      "create": "Créer le récit",
+      "editTitle": "Modifier le récit",
+      "edit": "Modifier",
+      "save": "Enregistrer",
+      "delete": "Supprimer",
+      "confirmDelete": "Confirmer la suppression",
+      "saved": "Récit enregistré.",
+      "deleted": "Récit « {title} » supprimé.",
+      "fieldTitle": "Titre",
+      "fieldSummary": "Résumé (facultatif)",
+      "fieldEntry": "Fiche du récit (facultative)",
+      "noEntry": "Aucune",
+      "eventsTitle": "Chronologies des événements",
+      "eventsHint": "Pour chaque événement de premier niveau : présent dans la chronologie générale, dans un ou plusieurs récits. Les sous-événements suivent leur parent.",
+      "noEvents": "Aucun événement de premier niveau.",
+      "published": "Récit « {title} » publié.",
+      "gone": "Ce récit ou cet événement n'existe plus : la liste a été rechargée.",
+      "states": {
+        "DRAFT": "pas encore sur le site",
+        "PUBLISHED": "publié",
+        "MODIFIED": "modifié depuis la publication"
+      },
+      "nowhere": "Dans aucune chronologie : sa fiche reste publiée, mais aucune frise ne la montre."
     }
   },
   "public": {
@@ -126,7 +157,7 @@
     "subTitle": "Chronologie : {title}",
     "link": "Voir la chronologie",
     "up": "Remonter",
-    "rootHint": "Années de l'univers. Les longues périodes sans événement sont raccourcies (≈). Pincez ou utilisez + et − pour zoomer.",
+    "rootHint": "Temps de l'univers (années de 365 jours). Les longues périodes sans événement sont raccourcies (≈). Pincez ou utilisez + et − pour zoomer.",
     "unitHint": {
       "year": "Temps compté en années depuis le début de « {title} ».",
       "day": "Temps compté en jours depuis le début de « {title} ».",
@@ -144,6 +175,11 @@
     "zoomOut": "Dézoomer",
     "zoomReset": "Recadrer",
     "chartLabel": "Frise chronologique",
-    "defaultTrack": "Général"
+    "defaultTrack": "Général",
+    "general": "Chronologie générale",
+    "storiesLabel": "Choisir une chronologie",
+    "storyTitle": "Chronologie : {title}",
+    "storyEntry": "Lire la fiche du récit",
+    "upTo": "Retour à « {title} »"
   }
 }

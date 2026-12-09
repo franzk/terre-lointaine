@@ -1,22 +1,48 @@
 <script setup lang="ts">
 import { entryPath } from '~/utils/editorial'
-import { chronological, formatTimelineDate, timelinePath, type Timeline } from '~/utils/timeline'
+import {
+  chronological,
+  formatTimelineDate,
+  timelinePath,
+  type Story,
+  type Timeline,
+} from '~/utils/timeline'
 
 const { t } = useI18n()
 const route = useRoute()
 const router = useRouter()
 const api = usePublicApi()
 const parentId = computed(() => (route.params.id ? String(route.params.id) : null))
+// Récit choisi : ?recit= dans l'URL du site (en français, comme ?vue= et ?e=), ?story= côté API.
+// Frise racine du récit, et contexte gardé dans les sous-frises pour y remonter.
+const storyId = computed(() => (typeof route.query.recit === 'string' ? route.query.recit : null))
+// Une sous-frise ne dépend pas du récit : même cache quel que soit ?recit=.
+const timelineKey = () =>
+  parentId.value ? `timeline-sub-${parentId.value}` : `timeline-root-${storyId.value ?? ''}`
 const { data: timeline, error } = await useFetch<Timeline>(
-  () => api(parentId.value ? `/timeline/${encodeURIComponent(parentId.value)}` : '/timeline'),
-  { key: () => `timeline-${parentId.value ?? ''}` },
+  () =>
+    api(
+      parentId.value
+        ? `/timeline/${encodeURIComponent(parentId.value)}`
+        : storyId.value
+          ? `/timeline?story=${encodeURIComponent(storyId.value)}`
+          : '/timeline',
+    ),
+  { key: timelineKey },
 )
 throwIfMissing(error)
+const { data: stories } = await useFetch<Story[]>(api('/stories'), {
+  key: 'timeline-stories',
+  default: () => [],
+})
+const storyTitle = computed(() => stories.value.find((s) => s.id === storyId.value)?.title ?? null)
 useSeoMeta({
   title: () =>
     timeline.value?.parentTitle
       ? t('timeline.subTitle', { title: timeline.value.parentTitle })
-      : t('timeline.title'),
+      : timeline.value?.story
+        ? t('timeline.storyTitle', { title: timeline.value.story.title })
+        : t('timeline.title'),
 })
 
 // Vue et sélection dans l'URL : le retour depuis une fiche retrouve le même état.
@@ -59,12 +85,43 @@ onBeforeUnmount(() => media?.removeEventListener('change', onMedia))
   <div>
     <SiteHeader />
     <main v-if="timeline" class="timeline">
-      <NuxtLink v-if="!root" class="timeline__back" :to="timelinePath(timeline.upId)">
-        ← {{ t('timeline.up') }}
+      <NuxtLink v-if="!root" class="timeline__back" :to="timelinePath(timeline.upId, storyId)">
+        ←
+        {{
+          storyTitle && !timeline.upId
+            ? t('timeline.upTo', { title: storyTitle })
+            : t('timeline.up')
+        }}
       </NuxtLink>
+      <nav v-if="root && stories.length" class="stories" :aria-label="t('timeline.storiesLabel')">
+        <NuxtLink
+          class="stories__item"
+          :class="{ 'stories__item--current': !timeline.story }"
+          :aria-current="!timeline.story ? 'page' : undefined"
+          :to="timelinePath()"
+        >
+          {{ t('timeline.general') }}
+        </NuxtLink>
+        <NuxtLink
+          v-for="s in stories"
+          :key="s.id"
+          class="stories__item"
+          :class="{ 'stories__item--current': timeline.story?.id === s.id }"
+          :aria-current="timeline.story?.id === s.id ? 'page' : undefined"
+          :to="timelinePath(null, s.id)"
+        >
+          {{ s.title }}
+        </NuxtLink>
+      </nav>
       <div class="timeline__head">
         <h1 class="timeline__title">
-          {{ root ? t('timeline.title') : t('timeline.subTitle', { title: timeline.parentTitle }) }}
+          {{
+            !root
+              ? t('timeline.subTitle', { title: timeline.parentTitle })
+              : timeline.story
+                ? timeline.story.title
+                : t('timeline.title')
+          }}
         </h1>
         <button
           v-if="timeline.events.length"
@@ -75,6 +132,12 @@ onBeforeUnmount(() => media?.removeEventListener('change', onMedia))
           {{ listView ? t('timeline.showChart') : t('timeline.showList') }}
         </button>
       </div>
+      <p v-if="timeline.story?.summary" class="timeline__summary">{{ timeline.story.summary }}</p>
+      <p v-if="timeline.story?.entryId" class="timeline__summary">
+        <NuxtLink :to="entryPath(timeline.story.entryId)"
+          >{{ t('timeline.storyEntry') }} →</NuxtLink
+        >
+      </p>
       <p class="timeline__hint">
         {{
           root
@@ -94,7 +157,7 @@ onBeforeUnmount(() => media?.removeEventListener('change', onMedia))
             :timeline="timeline"
             :horizontal="horizontal"
             :selected-id="selectedId"
-            :storage-key="`tl-frise-${timeline.parentId ?? ''}-${horizontal ? 'h' : 'v'}`"
+            :storage-key="`tl-frise-${timeline.parentId ?? ''}-${timeline.story?.id ?? ''}-${horizontal ? 'h' : 'v'}`"
             @select="select"
           />
           <div class="timeline__zoom">
@@ -128,7 +191,7 @@ onBeforeUnmount(() => media?.removeEventListener('change', onMedia))
           <span class="list__date">{{ dateText(e) }}</span>
           <NuxtLink class="list__title" :to="entryPath(e.id)">{{ e.title }}</NuxtLink>
           <span v-if="trackTitle(e.trackId)" class="list__track">{{ trackTitle(e.trackId) }}</span>
-          <NuxtLink v-if="e.hasChildren" class="list__sub" :to="timelinePath(e.id)">{{
+          <NuxtLink v-if="e.hasChildren" class="list__sub" :to="timelinePath(e.id, storyId)">{{
             t('timeline.openSub')
           }}</NuxtLink>
         </li>
@@ -151,7 +214,7 @@ onBeforeUnmount(() => media?.removeEventListener('change', onMedia))
         <p v-if="selected.excerpt" class="preview__excerpt">{{ selected.excerpt }}</p>
         <div class="preview__actions">
           <NuxtLink :to="entryPath(selected.id)">{{ t('timeline.readEntry') }}</NuxtLink>
-          <NuxtLink v-if="selected.hasChildren" :to="timelinePath(selected.id)">{{
+          <NuxtLink v-if="selected.hasChildren" :to="timelinePath(selected.id, storyId)">{{
             t('timeline.openSub')
           }}</NuxtLink>
         </div>
@@ -162,7 +225,7 @@ onBeforeUnmount(() => media?.removeEventListener('change', onMedia))
         <ul>
           <li v-for="e in timeline.undated" :key="e.id">
             <NuxtLink :to="entryPath(e.id)">{{ e.title }}</NuxtLink>
-            <NuxtLink v-if="e.hasChildren" class="list__sub" :to="timelinePath(e.id)">{{
+            <NuxtLink v-if="e.hasChildren" class="list__sub" :to="timelinePath(e.id, storyId)">{{
               t('timeline.openSub')
             }}</NuxtLink>
           </li>
@@ -173,6 +236,28 @@ onBeforeUnmount(() => media?.removeEventListener('change', onMedia))
 </template>
 
 <style scoped lang="scss">
+.stories {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-2);
+  margin-bottom: var(--space-3);
+
+  &__item {
+    padding: var(--space-1) var(--space-3);
+    color: var(--color-ink);
+    font-size: var(--font-size-sm);
+    text-decoration: none;
+    border: var(--line-thin) solid var(--color-line);
+    border-radius: 999px;
+
+    &--current {
+      color: var(--color-surface);
+      background: var(--color-ink);
+      border-color: var(--color-ink);
+    }
+  }
+}
+
 .timeline {
   max-width: var(--layout-max-width);
   margin: 0 auto;
@@ -181,6 +266,11 @@ onBeforeUnmount(() => media?.removeEventListener('change', onMedia))
   &__back {
     color: var(--color-ink-muted);
     font-size: var(--font-size-sm);
+  }
+
+  &__summary {
+    margin: var(--space-2) 0 0;
+    max-width: 40rem;
   }
 
   &__head {

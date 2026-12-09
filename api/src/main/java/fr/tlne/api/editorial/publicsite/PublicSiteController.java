@@ -44,8 +44,11 @@ public class PublicSiteController {
     public record EntryPage(String id, String typeId, String typeLabel, String title, String html,
                             JsonNode facts, TimelinePlace timeline, List<Backlink> backlinks) {}
 
-    /** parentId : événement publié dont la sous-frise le contient, null pour la frise principale. */
-    public record TimelinePlace(String parentId) {}
+    /**
+     * parentId : événement publié dont la sous-frise le contient, null pour une frise racine.
+     * storyId : récit public dont la frise le contient, null pour la chronologie générale.
+     */
+    public record TimelinePlace(String parentId, String storyId) {}
 
     private static final Comparator<TypeTile> PORTAL_ORDER = Comparator
         .comparing((TypeTile t) -> !t.nativeType())
@@ -115,8 +118,29 @@ public class PublicSiteController {
     private TimelinePlace timelinePlace(String universeId, String entryId, String typeId, JsonNode data) {
         if (!"event".equals(typeId)) return null;
         String parentId = PublicDates.text(data, "parentId");
-        if (parentId == null) return new TimelinePlace(null);
-        return snapshot.inSubTimeline(universeId, entryId, parentId) ? new TimelinePlace(parentId) : null;
+        if (parentId == null) {
+            if (inMainTimeline(data)) return new TimelinePlace(null, null);
+            return firstStory(universeId, data).map(story -> new TimelinePlace(null, story)).orElse(null);
+        }
+        if (!snapshot.inSubTimeline(universeId, entryId, parentId)) return null;
+        // Sous-frise : garder le récit de l'événement racine publié, pour que « Remonter » y ramène.
+        String storyId = snapshot.publishedRootEventData(universeId, parentId)
+            .map(json::readTree)
+            .filter(root -> !inMainTimeline(root))
+            .flatMap(root -> firstStory(universeId, root))
+            .orElse(null);
+        return new TimelinePlace(parentId, storyId);
+    }
+
+    private static boolean inMainTimeline(JsonNode data) {
+        return !data.has("inMainTimeline") || data.get("inMainTimeline").asBoolean();
+    }
+
+    /** Premier récit public qui cite cet événement racine. */
+    private Optional<String> firstStory(String universeId, JsonNode data) {
+        JsonNode storyIds = data.path("storyIds");
+        if (!storyIds.isArray() || storyIds.isEmpty()) return Optional.empty();
+        return snapshot.firstPublicStory(universeId, storyIds.toString());
     }
 
     private static ResponseStatusException notFound() {

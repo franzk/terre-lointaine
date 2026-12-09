@@ -1,12 +1,15 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
-  "$id": "urn:terre-lointaine:import:1.0",
-  "title": "Import éditorial V1",
+  "$id": "urn:terre-lointaine:import:1.1",
+  "title": "Import éditorial 1.1 (accepte aussi 1.0)",
   "type": "object",
   "additionalProperties": false,
   "properties": {
     "schemaVersion": {
-      "const": "1.0"
+      "enum": [
+        "1.0",
+        "1.1"
+      ]
     },
     "universeId": {
       "$ref": "#/$defs/id"
@@ -52,6 +55,12 @@
       "items": {
         "$ref": "#/$defs/map"
       }
+    },
+    "stories": {
+      "type": "array",
+      "items": {
+        "$ref": "#/$defs/story"
+      }
     }
   },
   "required": [
@@ -82,6 +91,12 @@
         },
         "label": {
           "$ref": "#/$defs/label"
+        },
+        "precision": {
+          "enum": [
+            "year",
+            "day"
+          ]
         }
       },
       "required": [
@@ -186,6 +201,17 @@
               "type": "null"
             }
           ]
+        },
+        "inMainTimeline": {
+          "type": "boolean"
+        },
+        "storyIds": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/id"
+          },
+          "uniqueItems": true,
+          "maxItems": 100
         }
       },
       "required": [
@@ -472,6 +498,50 @@
         "id",
         "title",
         "mediaId"
+      ]
+    },
+    "story": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "id": {
+          "$ref": "#/$defs/id"
+        },
+        "title": {
+          "$ref": "#/$defs/label"
+        },
+        "summary": {
+          "anyOf": [
+            {
+              "type": "string",
+              "maxLength": 2000
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "entryId": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/id"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "order": {
+          "type": "integer",
+          "minimum": 0
+        }
+      },
+      "required": [
+        "id",
+        "title",
+        "summary",
+        "entryId",
+        "order"
       ]
     }
   }

@@ -1,8 +1,11 @@
 package fr.tlne.api.editorial.exchange;
 
+import fr.tlne.api.editorial.ContractLimits;
+import fr.tlne.api.editorial.ContractTime;
 import fr.tlne.api.editorial.EditorialState;
 import fr.tlne.api.editorial.EditorialState.EntryRecord;
 import fr.tlne.api.editorial.EditorialState.ParentageRecord;
+import fr.tlne.api.editorial.EditorialState.StoryRecord;
 import fr.tlne.api.editorial.EditorialState.TrackRecord;
 import fr.tlne.api.editorial.EditorialState.TreeRecord;
 import fr.tlne.api.editorial.EditorialState.TypeRecord;
@@ -25,6 +28,8 @@ import java.util.Objects;
 import java.util.Set;
 import java.util.function.Function;
 import tools.jackson.databind.JsonNode;
+import tools.jackson.databind.node.ArrayNode;
+import tools.jackson.databind.node.ObjectNode;
 
 /**
  * Règles sémantiques du contrat (CONTRAT-JSON.md) appliquées à l'état projeté (existant + lot).
@@ -43,6 +48,8 @@ final class ImportPlanner {
     private final Set<String> published;
     private final Set<String> unpublishedChanges;
     private final ImportBatch batch;
+    /** Fiches du lot, complétées des valeurs par défaut des récits (withTimelineDefaults). */
+    private List<Item<EntryRecord>> entries = List.of();
     /** Erreurs listées (au plus MAX_LISTED_ERRORS) et nombre total : un lot aberrant n'épuise pas la mémoire. */
     private final List<ImportIssue> errors = new ArrayList<>();
     private int errorCount;
@@ -50,6 +57,7 @@ final class ImportPlanner {
     /** Chemin dans le lot de chaque fiche, piste, etc. fournie. */
     private final Map<String, String> entryPaths = new HashMap<>();
     private final Map<String, String> trackPaths = new HashMap<>();
+    private final Map<String, String> storyPaths = new HashMap<>();
 
     private ImportPlanner(EditorialState existing, Set<String> published, Set<String> unpublishedChanges,
                           ImportBatch batch) {
@@ -82,6 +90,7 @@ final class ImportPlanner {
         checkDuplicates("entries", batch.entries(), EntryRecord::id);
         checkDuplicates("trees", batch.trees(), TreeRecord::id);
         checkDuplicates("tracks", batch.tracks(), TrackRecord::id);
+        checkDuplicates("stories", batch.stories(), StoryRecord::id);
 
         // Projection : le lot remplace intégralement les objets fournis, le reste est inchangé.
         for (Item<TypeRecord> t : batch.types()) {
@@ -91,14 +100,22 @@ final class ImportPlanner {
                 projected.customTypes.put(t.value().id(), t.value());
             }
         }
+        List<Item<EntryRecord>> entries = new ArrayList<>();
         for (Item<EntryRecord> e : batch.entries()) {
-            entryPaths.putIfAbsent(e.value().id(), e.path());
-            projected.entries.put(e.value().id(), e.value());
+            Item<EntryRecord> item = new Item<>(e.path(), withTimelineDefaults(e.value()));
+            entries.add(item);
+            entryPaths.putIfAbsent(item.value().id(), item.path());
+            projected.entries.put(item.value().id(), item.value());
         }
+        this.entries = entries;
         for (Item<TreeRecord> t : batch.trees()) projected.trees.put(t.value().id(), t.value());
         for (Item<TrackRecord> t : batch.tracks()) {
             trackPaths.putIfAbsent(t.value().id(), t.path());
             projected.tracks.put(t.value().id(), t.value());
+        }
+        for (Item<StoryRecord> st : batch.stories()) {
+            storyPaths.putIfAbsent(st.value().id(), st.path());
+            projected.stories.put(st.value().id(), st.value());
         }
         Map<ParentageRecord, String> parentagePaths = new HashMap<>();
         for (Item<ParentageRecord> p : batch.parentages()) {
@@ -119,6 +136,7 @@ final class ImportPlanner {
         checkEvents();
         checkPlaces();
         checkTracks();
+        checkStories();
         checkParentages(parentagePaths);
         checkUnions(unionPaths);
         checkTrees();
@@ -131,8 +149,8 @@ final class ImportPlanner {
         int mentionsUnpublished = 0;
         List<String> withCover = new ArrayList<>();
         List<String> withImages = new ArrayList<>();
-        for (int i = 0; i < batch.entries().size(); i++) {
-            Item<EntryRecord> item = batch.entries().get(i);
+        for (int i = 0; i < entries.size(); i++) {
+            Item<EntryRecord> item = entries.get(i);
             EntryRecord entry = item.value();
             String path = item.path();
             EntryRecord before = existing.entries.get(entry.id());
@@ -176,6 +194,22 @@ final class ImportPlanner {
             }
             if (body.containsHtml()) {
                 error(path + ".bodyMarkdown", entry.id(), "Le HTML brut n'est pas autorisé dans le contenu.");
+            }
+            boolean absolute = "character".equals(entry.typeId())
+                || "event".equals(entry.typeId()) && ImportBatch.text(entry.data(), "parentId") == null;
+            for (String field : List.of("birth", "death", "start", "end")) {
+                Long value = dateValue(entry.data(), field);
+                if (value == null) continue;
+                if (Math.abs(value) > ContractLimits.MAX_DATE) error(path + ".data." + field, entry.id(), "Date hors limites.");
+                if (isYearPrecision(entry.data(), field)) {
+                    if (!absolute) {
+                        error(path + ".data." + field + ".precision", entry.id(),
+                            "« precision » ne s'applique qu'aux dates absolues, pas aux décalages d'une sous-frise.");
+                    } else if (Math.floorMod(value, ContractTime.DAYS_PER_YEAR) != 0) {
+                        error(path + ".data." + field + ".value", entry.id(),
+                            "Une date à l'année près est le premier jour de son année (multiple de 365).");
+                    }
+                }
             }
             if ("character".equals(entry.typeId())) {
                 Long birth = dateValue(entry.data(), "birth");
@@ -248,6 +282,17 @@ final class ImportPlanner {
                     "Dans une sous-frise, les dates sont des décalages positifs depuis le début de l'événement parent.");
             }
             checkWithinParent(event, path, parentId, start, end);
+            JsonNode storyIds = data.path("storyIds");
+            if (parentId != null && storyIds.size() > 0) {
+                error(at(path, ".data.storyIds"), event.id(),
+                    "Seul un événement de la frise principale (sans parent) peut appartenir à un récit.");
+            }
+            for (int i = 0; i < storyIds.size(); i++) {
+                String storyId = storyIds.get(i).asString();
+                if (!projected.stories.containsKey(storyId)) {
+                    error(at(path, ".data.storyIds[" + i + "]"), event.id(), "Récit inconnu : « " + storyId + " ».");
+                }
+            }
         }
         checkChildUnitChanges();
         reportCycles(parents, "event", "Cycle d'événements parents");
@@ -262,19 +307,37 @@ final class ImportPlanner {
         Long parentEnd = dateValue(parent.data(), "end");
         if (parentStart == null || parentEnd == null) return;
         String childUnit = ImportBatch.text(parent.data(), "childUnit");
-        if (!childUnit.equals(ownUnit(parent))) return;
+        String parentUnit = ownUnit(parent);
+        // Parent racine (jours) : une fin « à l'année près » couvre toute son année ; l'année vaut 365 jours,
+        // donc des enfants en années se comparent exactement. Sinon, seulement dans la même unité.
+        long scale;
+        if ("day".equals(parentUnit) && ("day".equals(childUnit) || "year".equals(childUnit))) {
+            if (isYearPrecision(parent.data(), "end")) parentEnd += ContractTime.DAYS_PER_YEAR - 1;
+            scale = "year".equals(childUnit) ? ContractTime.DAYS_PER_YEAR : 1;
+        } else if (childUnit.equals(parentUnit)) {
+            scale = 1;
+        } else {
+            return;
+        }
         long duration = parentEnd - parentStart;
         long last = end != null ? end : start;
-        if (last > duration) {
-            error(at(path, ".data.start"), event.id(), "L'événement dépasse la fin de son événement parent « "
-                + parent.title() + " » (durée : " + duration + " " + UNIT_LABELS.get(childUnit) + ").");
+        if (last > duration / scale) {
+            String message = "L'événement dépasse la fin de son événement parent « " + parent.title() + " » (durée : "
+                + duration / scale + " " + UNIT_LABELS.get(childUnit) + ").";
+            // Bloquant si le lot modifie l'enfant ou le parent ; un écart déjà enregistré (contrôle apparu avec
+            // les jours) est seulement signalé, même si le lot renvoie ces fiches telles quelles (réimport d'un export).
+            if (changedByBatch(event.id()) || changedByBatch(parentId)) {
+                error(at(path, ".data.start"), event.id(), message);
+            } else {
+                warning(null, event.id(), message);
+            }
         }
     }
 
-    /** Unité dans laquelle un événement est daté : années pour la frise principale, sinon l'axe de son parent. */
+    /** Unité dans laquelle un événement est daté : jours pour la frise principale, sinon l'axe de son parent. */
     private String ownUnit(EntryRecord event) {
         String parentId = ImportBatch.text(event.data(), "parentId");
-        if (parentId == null) return "year";
+        if (parentId == null) return "day";
         EntryRecord parent = projected.entries.get(parentId);
         return parent == null ? null : ImportBatch.text(parent.data(), "childUnit");
     }
@@ -282,7 +345,7 @@ final class ImportPlanner {
     /** Changer l'unité d'une sous-frise exige de fournir aussi tous ses enfants datés (pas de conversion). */
     private void checkChildUnitChanges() {
         Set<String> inBatch = new HashSet<>(entryPaths.keySet());
-        for (Item<EntryRecord> item : batch.entries()) {
+        for (Item<EntryRecord> item : entries) {
             EntryRecord after = item.value();
             EntryRecord before = existing.entries.get(after.id());
             if (before == null || !"event".equals(after.typeId()) || !"event".equals(before.typeId())) continue;
@@ -329,6 +392,54 @@ final class ImportPlanner {
                     "Événement inconnu pour la piste : « " + parent + " ».");
             }
         }
+    }
+
+    private void checkStories() {
+        if (batch.stories().stream().anyMatch(i -> !existing.stories.containsKey(i.value().id()))
+                && projected.stories.size() > ContractLimits.MAX_STORIES_PER_UNIVERSE) {
+            error("$.stories", null, "Trop de récits (" + ContractLimits.MAX_STORIES_PER_UNIVERSE + " au plus par univers).");
+        }
+        for (Item<StoryRecord> item : batch.stories()) {
+            StoryRecord story = item.value();
+            if (story.title().isBlank()) error(item.path() + ".title", story.id(), "Le titre est vide.");
+            if (story.entryId() != null && !projected.entries.containsKey(story.entryId())) {
+                error(item.path() + ".entryId", story.id(), "Fiche inconnue : « " + story.entryId() + " ».");
+            }
+        }
+    }
+
+    /**
+     * Rétrocompatibilité : un événement fourni sans inMainTimeline ou storyIds garde ses valeurs actuelles
+     * (ou, s'il est nouveau, apparaît dans la chronologie générale et dans aucun récit). Ce sont les deux seuls
+     * champs facultatifs de data : un lot antérieur aux récits ne défait pas les rattachements.
+     */
+    private EntryRecord withTimelineDefaults(EntryRecord entry) {
+        if (!"event".equals(entry.typeId())) return entry;
+        JsonNode data = entry.data();
+        EntryRecord before = existing.entries.get(entry.id());
+        // Un sous-événement n'appartient à aucun récit : il ne garde pas les récits de son passé de racine.
+        JsonNode previous = before != null && "event".equals(before.typeId())
+            && ImportBatch.text(data, "parentId") == null ? before.data() : null;
+        ObjectNode copy = (ObjectNode) data.deepCopy();
+        if (ImportBatch.text(data, "parentId") != null) {
+            // Sans effet sur un sous-événement : valeur neutre, pour qu'il réapparaisse s'il redevient racine.
+            copy.put("inMainTimeline", true);
+        } else if (!copy.has("inMainTimeline")) {
+            JsonNode old = previous == null ? null : previous.get("inMainTimeline");
+            copy.put("inMainTimeline", old == null || !old.isBoolean() || old.asBoolean());
+        }
+        if (!copy.has("storyIds")) {
+            JsonNode old = previous == null ? null : previous.get("storyIds");
+            copy.set("storyIds", old != null && old.isArray() ? old.deepCopy() : copy.arrayNode());
+        }
+        // Ordre canonique (comme l'administration) : le même ensemble ne compte pas comme une modification.
+        List<String> ids = new ArrayList<>();
+        copy.get("storyIds").forEach(id -> ids.add(id.asString()));
+        ids.sort(null);
+        ArrayNode sorted = copy.arrayNode();
+        ids.forEach(sorted::add);
+        copy.set("storyIds", sorted);
+        return new EntryRecord(entry.id(), entry.typeId(), entry.title(), entry.bodyMarkdown(), copy);
     }
 
     private void checkParentages(Map<ParentageRecord, String> paths) {
@@ -422,7 +533,7 @@ final class ImportPlanner {
         Counts typeCounts = diff("types", batch.types(), existing.customTypes, TypeRecord::id, TypeRecord::label,
             types, changes);
         List<EntryRecord> entries = new ArrayList<>();
-        Counts entryCounts = diff("entries", batch.entries(), existing.entries, EntryRecord::id, EntryRecord::title,
+        Counts entryCounts = diff("entries", this.entries, existing.entries, EntryRecord::id, EntryRecord::title,
             entries, changes);
         List<TreeRecord> trees = new ArrayList<>();
         Counts treeCounts = diff("trees", batch.trees(), existing.trees, TreeRecord::id, TreeRecord::title,
@@ -430,6 +541,9 @@ final class ImportPlanner {
         List<TrackRecord> tracks = new ArrayList<>();
         Counts trackCounts = diff("tracks", batch.tracks(), existing.tracks, TrackRecord::id, TrackRecord::title,
             tracks, changes);
+        List<StoryRecord> stories = new ArrayList<>();
+        Counts storyCounts = diff("stories", batch.stories(), existing.stories, StoryRecord::id, StoryRecord::title,
+            stories, changes);
 
         Set<ParentageRecord> newParentages = new LinkedHashSet<>();
         for (Item<ParentageRecord> p : batch.parentages()) {
@@ -444,14 +558,14 @@ final class ImportPlanner {
 
         boolean valid = errorCount == 0;
         ImportReport report = new ImportReport(revision, valid, false, typeCounts, entryCounts, treeCounts,
-            trackCounts,
+            trackCounts, storyCounts,
             new RelationCounts(newParentages.size(), distinctParentages - newParentages.size()),
             new RelationCounts(newUnions.size(), distinctUnions - newUnions.size()),
             changes,
             List.copyOf(errors), errorCount,
             List.copyOf(warnings));
         if (!valid) return ImportPlan.rejected(report);
-        return new ImportPlan(report, types, entries, trees, tracks, List.copyOf(newParentages), List.copyOf(newUnions));
+        return new ImportPlan(report, types, entries, trees, tracks, stories, List.copyOf(newParentages), List.copyOf(newUnions));
     }
 
     private <T> Counts diff(String collection, List<Item<T>> items, Map<String, T> before,
@@ -541,6 +655,16 @@ final class ImportPlanner {
 
     private static String at(String path, String field) {
         return path == null ? null : path + field;
+    }
+
+    /** Vrai si le lot crée ou modifie cette fiche (la renvoyer à l'identique ne compte pas). */
+    private boolean changedByBatch(String id) {
+        return entryPaths.containsKey(id) && !Objects.equals(existing.entries.get(id), projected.entries.get(id));
+    }
+
+    private static boolean isYearPrecision(JsonNode data, String field) {
+        JsonNode date = data == null ? null : data.get(field);
+        return date != null && date.isObject() && "year".equals(ImportBatch.text(date, "precision"));
     }
 
     /** Valeur de placement d'une date du contrat, ou null si la date est absente. */

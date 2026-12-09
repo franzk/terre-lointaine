@@ -113,12 +113,74 @@ public class PublicSnapshotRepository {
     private static final String SAME_UNIT_SQL =
         "COALESCE(%1$s.axis_unit, 'year') = COALESCE(%2$s.data ->> 'childUnit', 'year')";
 
-    /** Événements publiés de la frise de parentId (null = frise principale). */
+    public record StoryRow(String id, String title, String summary, String entryId) {}
+
+    private static final String PUBLIC_STORY_SQL = """
+        SELECT s.id, s.title, s.summary, p.id FROM public_story s
+        LEFT JOIN public_entry p ON p.universe_id = s.universe_id AND p.id = s.entry_id
+        WHERE s.universe_id = ?""";
+
+    private static StoryRow storyRow(java.sql.ResultSet rs, int i) throws java.sql.SQLException {
+        return new StoryRow(rs.getString(1), rs.getString(2), rs.getString(3), rs.getString(4));
+    }
+
+    /** Récits publics, dans leur ordre ; entryId seulement si la fiche du récit est publiée. */
+    public List<StoryRow> stories(String universeId) {
+        return jdbc.query(PUBLIC_STORY_SQL + " ORDER BY s.position, lower(s.title), s.id",
+            PublicSnapshotRepository::storyRow, universeId);
+    }
+
+    public Optional<StoryRow> story(String universeId, String storyId) {
+        return jdbc.query(PUBLIC_STORY_SQL + " AND s.id = ?", PublicSnapshotRepository::storyRow, universeId, storyId)
+            .stream().findFirst();
+    }
+
+    /**
+     * Données publiées de l'événement racine dont eventId descend (par parents publiés), ou vide si la chaîne
+     * est rompue par un parent non publié. Les cycles sont refusés à l'import ; la profondeur reste bornée.
+     */
+    public Optional<String> publishedRootEventData(String universeId, String eventId) {
+        return jdbc.queryForList("""
+            WITH RECURSIVE chain (id, data, depth) AS (
+                SELECT id, data, 0 FROM public_entry WHERE universe_id = ? AND id = ? AND type_id = 'event'
+                UNION ALL
+                SELECT p.id, p.data, c.depth + 1 FROM chain c
+                JOIN public_entry p ON p.universe_id = ? AND p.id = c.data ->> 'parentId' AND p.type_id = 'event'
+                WHERE c.depth < 64)
+            SELECT data::text FROM chain WHERE data ->> 'parentId' IS NULL LIMIT 1""",
+            String.class, universeId, eventId, universeId).stream().findFirst();
+    }
+
+    /** Premier récit public (dans l'ordre des récits) parmi storyIdsJson (tableau JSON), ou vide. */
+    public Optional<String> firstPublicStory(String universeId, String storyIdsJson) {
+        return jdbc.queryForList("""
+            SELECT id FROM public_story WHERE universe_id = ? AND ?::jsonb @> jsonb_build_array(id)
+            ORDER BY position, lower(title), id LIMIT 1""", String.class, universeId, storyIdsJson)
+            .stream().findFirst();
+    }
+
+    /** Événements publiés de la chronologie générale (inMainTimeline, vrai par défaut). */
+    public List<TimelineRow> mainTimelineEvents(String universeId) {
+        return eventsWhere("e.data ->> 'parentId' IS NULL AND COALESCE((e.data ->> 'inMainTimeline')::boolean, true)",
+            universeId);
+    }
+
+    /** Événements publiés racines d'un récit. */
+    public List<TimelineRow> storyTimelineEvents(String universeId, String storyId) {
+        return eventsWhere("e.data ->> 'parentId' IS NULL AND e.data -> 'storyIds' @> jsonb_build_array(?::text)",
+            universeId, storyId);
+    }
+
+    /** Événements publiés de la sous-frise de parentId. */
     public List<TimelineRow> timelineEvents(String universeId, String parentId) {
-        String filter = parentId == null ? "e.data ->> 'parentId' IS NULL" : """
+        String filter = """
             e.data ->> 'parentId' = ? AND EXISTS (SELECT 1 FROM public_entry p WHERE p.universe_id = e.universe_id
                 AND p.id = e.data ->> 'parentId' AND p.type_id = 'event' AND %s)""".formatted(SAME_UNIT_SQL.formatted("e", "p"));
-        Object[] args = parentId == null ? new Object[] {universeId} : new Object[] {universeId, parentId};
+        return eventsWhere(filter, universeId, parentId);
+    }
+
+    /** Événements publiés de l'univers (premier argument) qui vérifient filter (arguments suivants). */
+    private List<TimelineRow> eventsWhere(String filter, Object... args) {
         return jdbc.query("""
             SELECT e.id, e.title, e.excerpt, e.data::text, EXISTS (SELECT 1 FROM public_entry c
                    WHERE c.universe_id = e.universe_id AND c.type_id = 'event' AND c.data ->> 'parentId' = e.id
@@ -185,6 +247,13 @@ public class PublicSnapshotRepository {
                 WHERE p.universe_id = pe.universe_id AND p.id = pe.data ->> 'parentId')
             WHERE pe.universe_id = ? AND pe.id = ?""", universeId, entryId);
         purgeUnusedTracks(universeId);
+        // Un récit devient public avec le premier événement publié qui le cite ; ensuite, ses retouches
+        // attendent sa publication explicite (publishStory, republishStories) : DO NOTHING.
+        jdbc.update(COPY_STORIES_SQL.formatted("""
+            EXISTS (SELECT 1 FROM entry e WHERE e.universe_id = s.universe_id AND e.id = ? AND e.type_id = 'event'
+                AND e.data ->> 'parentId' IS NULL AND e.data -> 'storyIds' @> jsonb_build_array(s.id))""", "NOTHING"),
+            universeId, entryId);
+        purgeUnusedStories(universeId);
         jdbc.update("DELETE FROM public_mention WHERE universe_id = ? AND source_id = ?", universeId, entryId);
         List<Object[]> rows = mentionTargets.stream().map(t -> new Object[] {universeId, entryId, t}).toList();
         if (!rows.isEmpty()) {
@@ -196,6 +265,52 @@ public class PublicSnapshotRepository {
     public void unpublishEntry(String universeId, String entryId) {
         jdbc.update("DELETE FROM public_entry WHERE universe_id = ? AND id = ?", universeId, entryId);
         purgeUnusedTracks(universeId);
+        purgeUnusedStories(universeId);
+    }
+
+    /** Un récit cité par un événement publié : publie sa version courante. Faux s'il n'est cité par aucun. */
+    public boolean publishStory(String universeId, String storyId) {
+        return jdbc.update(COPY_STORIES_SQL.formatted("s.id = ? AND " + STORY_USED_SQL, UPDATE_STORY_SQL),
+            universeId, storyId) > 0;
+    }
+
+    /** « Tout publier » : les récits déjà publics reprennent leur version courante. */
+    public void republishStories(String universeId) {
+        jdbc.update(COPY_STORIES_SQL.formatted(
+            "EXISTS (SELECT 1 FROM public_story p WHERE p.universe_id = s.universe_id AND p.id = s.id)",
+            UPDATE_STORY_SQL), universeId);
+    }
+
+    /**
+     * Récit supprimé : retiré des événements publiés (même retrait que dans l'état de travail, qui reste donc
+     * identique : rien ne passe en « modifié ») et de l'instantané.
+     */
+    public void removeStory(String universeId, String storyId) {
+        jdbc.update("""
+            UPDATE public_entry SET data = jsonb_set(data, '{storyIds}', (data -> 'storyIds') - ?::text)
+            WHERE universe_id = ? AND type_id = 'event' AND data -> 'storyIds' @> jsonb_build_array(?::text)
+            """, storyId, universeId, storyId);
+        jdbc.update("DELETE FROM public_story WHERE universe_id = ? AND id = ?", universeId, storyId);
+    }
+
+    /** Copie des récits (de l'univers, filtrés par %1$s) dans l'instantané ; conflit : DO %2$s. */
+    private static final String COPY_STORIES_SQL = """
+        INSERT INTO public_story (universe_id, id, title, summary, entry_id, position)
+        SELECT s.universe_id, s.id, s.title, s.summary, s.entry_id, s.position FROM story s
+        WHERE s.universe_id = ? AND %1$s
+        ON CONFLICT (universe_id, id) DO %2$s""";
+
+    private static final String UPDATE_STORY_SQL = """
+        UPDATE SET title = EXCLUDED.title, summary = EXCLUDED.summary, entry_id = EXCLUDED.entry_id,
+            position = EXCLUDED.position""";
+
+    private static final String STORY_USED_SQL = """
+        EXISTS (SELECT 1 FROM public_entry e WHERE e.universe_id = s.universe_id AND e.type_id = 'event'
+            AND e.data ->> 'parentId' IS NULL AND e.data -> 'storyIds' @> jsonb_build_array(s.id))""";
+
+    /** Comme les pistes : un récit qu'aucun événement publié ne cite plus sort de l'instantané. */
+    private void purgeUnusedStories(String universeId) {
+        jdbc.update("DELETE FROM public_story s WHERE s.universe_id = ? AND NOT " + STORY_USED_SQL, universeId);
     }
 
     /** public_* = ce qui est publié : une piste qu'aucun événement publié n'utilise plus en sort. */
