@@ -12,7 +12,7 @@ buildscript {
 
 plugins {
     java
-    id("org.springframework.boot") version "4.2.0"
+    id("org.springframework.boot") version "4.2.1"
     id("io.spring.dependency-management") version "1.1.7"
 }
 
@@ -49,7 +49,7 @@ dependencies {
     // Import éditorial : validation du schéma JSON normatif (2020-12), Markdown → HTML assaini.
     implementation("com.networknt:json-schema-validator:3.0.9")
     implementation("org.commonmark:commonmark:0.33.0")
-    implementation("com.googlecode.owasp-java-html-sanitizer:owasp-java-html-sanitizer:20261110.1")
+    implementation("com.googlecode.owasp-java-html-sanitizer:owasp-java-html-sanitizer:20261223.1")
 
     testImplementation("org.springframework.boot:spring-boot-starter-webmvc-test")
     testImplementation("org.springframework.boot:spring-boot-starter-data-jpa-test")
